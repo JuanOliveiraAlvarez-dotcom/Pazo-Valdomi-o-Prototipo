@@ -6,7 +6,7 @@
      y cambia de etiqueta (AGR 3 → LCR 7 → LCR 31) y de líquido.
 */
 import * as THREE from 'three';
-import { clamp, smooth, easeOut, rng, tracked, texFrom, loadImage, makeRenderer, studio, contactShadow } from './util3d.js';
+import { clamp, smooth, easeOut, rng, tracked, texFrom, loadImage, makeRenderer, studio, contactShadow, liquidMaterial, bubbles, causticGlow } from './util3d.js';
 import { buildCilantro } from './cilantro3d.js';
 import { buildDistillery } from './destileria3d.js';
 
@@ -52,10 +52,13 @@ function buildSeeds(count) {
    ========================================================= */
 const WB = [
   { code: 'AGR', num: '3', codeColor: '#34488f', liquid: '#e9f2ef', opacity: 0.18, glow: 0.06,
+    liq: { core: '#cfdcd8', edge: '#56625f', rim: '#8e9a97', alphaCore: 0.14, alphaEdge: 0.5, caustic: 0.9, floor: '#3a4442', bub: 1 },
     lines: [['PAZO DE', 'brand'], ['VALDOMIÑO', 'brandBig'], ['ORUJO DE GALICIA', 'small'], ['Indicación Geográfica', 'italic']], vol: '70cl  40%vol' },
   { code: 'LCR', num: '7', codeColor: '#8b3a2c', liquid: '#78a804', opacity: 0.93, glow: 0.3,
+    liq: { core: '#d9f26a', edge: '#3f5a04', rim: '#a9cf2a', alphaCore: 0.86, alphaEdge: 0.97, caustic: 0.35, floor: '#5d7a0c', bub: 0.8 },
     lines: [['LICOR DE', 'small'], ['HIERBAS DE GALICIA', 'small'], ['Indicación Geográfica', 'italic'], ['PAZO DE', 'brand'], ['VALDOMIÑO', 'brandBig']], vol: '70cl  30%vol' },
   { code: 'LCR', num: '31', codeColor: '#b3322a', liquid: '#060100', opacity: 0.995, glow: 0,
+    liq: { core: '#170602', edge: '#010000', rim: '#4d1b0a', alphaCore: 0.985, alphaEdge: 0.997, caustic: 0.7, floor: '#2c0e05', bub: 0.25 },
     lines: [['PAZO DE', 'brand'], ['VALDOMIÑO', 'brandBig'], ['LICOR', 'smallRed'], ['CAFÉ DE GALICIA', 'small'], ['Indicación Geográfica', 'italic']], vol: '70cl  30%vol' }
 ];
 // perfil medido sobre las fotografías oficiales (radio, altura): cuerpo casi recto que se estrecha un poco, hombro corto
@@ -102,8 +105,9 @@ function whiteLabel(s, renderer) {
 function buildWhite(renderer, photos = {}) {
   const g = new T.Group();
   const labels = WB.map((s, i) => photos.sleeves?.[i] ? texFrom(photos.sleeves[i], renderer) : whiteLabel(s, renderer));
-  const sleeveMat = new T.MeshPhysicalMaterial({ map: labels[0], roughness: 0.38, clearcoat: 0.85, clearcoatRoughness: 0.1,
-    sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#ffffff', envMapIntensity: 0.8 });
+  // funda satinada (como la real): poco barniz y brillo suave
+  const sleeveMat = new T.MeshPhysicalMaterial({ map: labels[0], roughness: 0.52, clearcoat: 0.3, clearcoatRoughness: 0.32,
+    sheen: 0.55, sheenRoughness: 0.5, sheenColor: '#ffffff', envMapIntensity: 0.85 });
   g.add(new T.Mesh(new T.LatheGeometry(wbProfile(SL0, SL1, 160), 128, -Math.PI, Math.PI * 2), sleeveMat));
 
   const cc = document.createElement('canvas'); const CH = 420, CW = Math.round(CH / (CAP1 - CAP0) * 2 * Math.PI * CAPR);
@@ -122,24 +126,47 @@ function buildWhite(renderer, photos = {}) {
   const ring = new T.Mesh(new T.TorusGeometry(CAPR0 - 0.003, 0.005, 8, 128), new T.MeshStandardMaterial({ color: '#bdb6aa', roughness: 0.6 }));
   ring.rotation.x = Math.PI / 2; ring.position.y = CAP0 + 0.004; g.add(ring);
 
-  const glass = new T.Mesh(new T.LatheGeometry([new T.Vector2(0, 0.045), new T.Vector2(0.54, 0.0), ...wbProfile(0.0, SL0 + 0.01, 40)], 128),
-    new T.MeshPhysicalMaterial({ color: '#eef4f1', roughness: 0.02, transparent: true, opacity: 0.12, clearcoat: 1, clearcoatRoughness: 0.02,
-      envMapIntensity: 2.4, depthWrite: false }));
-  glass.renderOrder = 2; g.add(glass);
-  const liqMat = new T.MeshPhysicalMaterial({ color: WB[0].liquid, roughness: 0.25, transparent: true, opacity: WB[0].opacity,
-    envMapIntensity: 0.35, depthWrite: false, emissive: '#000000' });
-  const liquid = new T.Mesh(new T.LatheGeometry([new T.Vector2(0, 0.09), ...wbProfile(0.08, SL0 + 0.01, 30, 0.93)], 128), liqMat);
+  // vidrio: capa clara muy tenue + capa aditiva que solo suma reflejos; base de vidrio gruesa
+  const BASE = 0.14;
+  const shellGeo = new T.LatheGeometry([new T.Vector2(0, 0.0), ...wbProfile(0.0, SL0 + 0.02, 48)], 128);
+  const tint = new T.MeshPhysicalMaterial({ color: '#e6efec', roughness: 0.04, transparent: true, opacity: 0.07,
+    envMapIntensity: 1.2, depthWrite: false });
+  const shine = () => new T.MeshPhysicalMaterial({ color: '#000000', roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02,
+    envMapIntensity: 3, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
+  const glass = new T.Mesh(shellGeo, tint); glass.renderOrder = 3; g.add(glass);
+  const glassShine = new T.Mesh(shellGeo, shine()); glassShine.renderOrder = 5; g.add(glassShine);
+  // base maciza con fondo hundido (picada): se ve como un bloque de vidrio con un filo de luz
+  const baseGeo = new T.LatheGeometry([new T.Vector2(0, 0.06), new T.Vector2(0.3, 0.05), new T.Vector2(0.48, 0.02), new T.Vector2(0.56, 0.004),
+    ...wbProfile(0.004, BASE, 8, 0.985), new T.Vector2(0.5, BASE + 0.004), new T.Vector2(0.25, BASE + 0.012), new T.Vector2(0, BASE + 0.014)], 128);
+  const baseMat = new T.MeshPhysicalMaterial({ color: '#cfdcd8', roughness: 0.05, transparent: true, opacity: 0.12, clearcoat: 1,
+    envMapIntensity: 1.6, depthWrite: false });
+  const base = new T.Mesh(baseGeo, baseMat); base.renderOrder = 2; g.add(base);
+  const baseShine = new T.Mesh(baseGeo, shine()); baseShine.renderOrder = 6; g.add(baseShine);
+
+  // líquido con sombreado propio (centro luminoso, bordes profundos, cáusticas en movimiento)
+  const liqMat = liquidMaterial({ ...WB[0].liq, y0: BASE, y1: SL0 });
+  const liquid = new T.Mesh(new T.LatheGeometry([new T.Vector2(0, BASE + 0.016), new T.Vector2(0.45, BASE + 0.016),
+    ...wbProfile(BASE + 0.03, SL0 + 0.01, 40, 0.94)], 128), liqMat);
   liquid.renderOrder = 1; g.add(liquid);
+  const bub = bubbles(26, { r: 0.46, y0: BASE + 0.04, y1: SL0 - 0.02, size: 0.011 });
+  g.add(bub.mesh); bub.update(0, 0);
+  const glow = causticGlow(2.6); glow.position.set(0.35, 0.004, -0.55);   // va en la escena, no gira con la botella
 
   let idx = 0; const cA = new T.Color(), cB = new T.Color();
+  const U = liqMat.uniforms;
+  const mixCol = (key, a, b, t, out) => out.copy(cA.set(WB[a].liq[key])).lerp(cB.set(WB[b].liq[key]), t);
   return {
-    group: g,
+    group: g, floorGlow: glow,
     setLabel(i) { if (i !== idx) { idx = i; sleeveMat.map = labels[i]; sleeveMat.needsUpdate = true; } },
     setLiquid(a, b, t) {
-      cA.set(WB[a].liquid); cB.set(WB[b].liquid); liqMat.color.copy(cA.lerp(cB, t));
-      liqMat.opacity = WB[a].opacity + (WB[b].opacity - WB[a].opacity) * t;
-      liqMat.emissive.copy(liqMat.color).multiplyScalar(WB[a].glow + (WB[b].glow - WB[a].glow) * t);
-    }
+      const A = WB[a].liq, B = WB[b].liq, L = (x, y) => x + (y - x) * t;
+      mixCol('core', a, b, t, U.uCore.value); mixCol('edge', a, b, t, U.uEdge.value); mixCol('rim', a, b, t, U.uRim.value);
+      U.uAlphaCore.value = L(A.alphaCore, B.alphaCore); U.uAlphaEdge.value = L(A.alphaEdge, B.alphaEdge);
+      U.uCaustic.value = L(A.caustic, B.caustic);
+      mixCol('floor', a, b, t, glow.material.color);
+      bub.mesh.material.opacity = L(A.bub, B.bub);
+    },
+    update(dt, time) { U.uTime.value = time; bub.update(dt, time); }
   };
 }
 
@@ -216,7 +243,7 @@ async function init() {
   wstage.scene.environment = studio(wstage.renderer);
   const [s1, s2, s3, capImg] = await Promise.all(['funda-agr3', 'funda-lcr7', 'funda-lcr31', 'tapon-pv'].map(n => loadImage(`img/${n}.webp`)));
   const white = buildWhite(wstage.renderer, { sleeves: [s1, s2, s3], cap: capImg });
-  wstage.scene.add(white.group);
+  wstage.scene.add(white.group, white.floorGlow);
   wstage.scene.add(contactShadow(2.4, 0.55));
   wstage.scene.add(new T.AmbientLight('#ffffff', 0.1));
   const k2 = new T.DirectionalLight('#fff6ea', 2.4); k2.position.set(-5, 6, 4); wstage.scene.add(k2);
@@ -282,6 +309,7 @@ async function init() {
   document.addEventListener('click', e => { if (!e.target.closest('.hotspot')) hotspots.forEach(o => o.el.classList.remove('is-open')); });
 
   /* ---------- entrada tras la animación inicial ---------- */
+  let clock = 0, last = performance.now(), lastBg = -1, snapped = false;
   let entrance = reduce ? 1 : 0, entranceStart = null;
   const startEntrance = () => { if (entranceStart === null) entranceStart = clock; };
   if (window.__introDone || reduce) startEntrance(); else window.addEventListener('pv:intro-done', startEntrance);
@@ -303,7 +331,6 @@ async function init() {
 
   const m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), v3 = new T.Vector3(), nrm = new T.Vector3(), camDir = new T.Vector3();
   const centre = new T.Vector3(0, 2.5, 0);
-  let clock = 0, last = performance.now(), lastBg = -1, snapped = false;
 
   // Copia desenfocada del fondo para usarla en otras secciones (variable CSS --distillery)
   function snapshot() {
@@ -350,6 +377,7 @@ async function init() {
       pivot.rotation.x = tiltX + smy * 0.04;
       pivot.position.y = -6 * (1 - e) + (reduce ? 0 : Math.sin(clock * 1.1) * 0.04) + Math.sin(hop * Math.PI) * 0.35;
       pivot.scale.setScalar(0.85 + 0.15 * e);
+      if (!reduce) cil.update(clock);
 
       // semillas
       for (let i = 0; i < seeds.length; i++) {
@@ -394,6 +422,7 @@ async function init() {
       white.group.rotation.y = theta + smx * 0.25;
       white.group.rotation.x = smy * 0.04;
       white.group.position.y = reduce ? 0 : Math.sin(clock * 0.9) * 0.04;
+      if (!reduce) white.update(dt, clock);
       white.setLabel(k);
       if (d > 0 && k < 2) white.setLiquid(k, k + 1, smooth(0.25, 0.5, d));
       else if (d < 0 && k > 0) white.setLiquid(k - 1, k, smooth(-0.5, -0.25, d));

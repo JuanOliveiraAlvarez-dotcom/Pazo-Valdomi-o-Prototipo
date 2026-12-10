@@ -6,7 +6,7 @@
   - Etiqueta de papel que rodea casi toda la botella (ver cilantroLabel).
 */
 import * as T from 'three';
-import { rng, tracked, fitText, capFont, texFrom } from './util3d.js';
+import { rng, tracked, fitText, capFont, texFrom, liquidMaterial } from './util3d.js';
 
 export const N = 20;                       // caras del cuerpo
 const FA = Math.PI * 2 / N;                // ángulo de cada cara
@@ -327,19 +327,10 @@ export function buildCilantro(renderer, logo, photo) {
   const glass = new T.Mesh(shellGeo, tint); glass.renderOrder = 3; g.add(glass);
   const glassShine = new T.Mesh(shellGeo, shine()); glassShine.renderOrder = 5; g.add(glassShine);
 
-  // líquido tostado: más luz arriba, donde la atraviesa la luz de contra
-  const lc = document.createElement('canvas'); lc.width = 4; lc.height = 256;
-  const lk = lc.getContext('2d'); const lg = lk.createLinearGradient(0, 256, 0, 0);
-  lg.addColorStop(0, '#070100'); lg.addColorStop(0.35, '#260902'); lg.addColorStop(0.62, '#3e1204'); lg.addColorStop(0.88, '#5a1c05'); lg.addColorStop(1, '#b8501c');
-  lk.fillStyle = lg; lk.fillRect(0, 0, 4, 256);
+  // líquido tostado: centro ámbar encendido por la luz de contra, bordes casi negros, más luz arriba
   const liqRings = [[0.09, 0.9, 1], [0.13, 0.958, 1], [2.0, 0.958, 1], [3.84, 0.958, 1], [3.9, 0.94, 0.9], [3.925, 0.925, 0.8]];
-  const emiss = texFrom(lc, renderer);
-  const liqMat = new T.MeshPhysicalMaterial({
-    color: '#100300', roughness: 0.1, transparent: true, opacity: 0.98,
-    emissive: '#ffffff', emissiveMap: emiss, emissiveIntensity: 0.5, envMapIntensity: 0.15, depthWrite: false
-  });
-  // el degradado se aplica por altura: uv.y = y / 5.3, se reescala a la altura del líquido
-  emiss.repeat.set(1, 5.3 / 3.93); emiss.offset.set(0, 0);
+  const liqMat = liquidMaterial({ core: '#8a3410', edge: '#0d0200', rim: '#9a3c14', alphaCore: 0.96, alphaEdge: 0.995,
+    y0: 0.09, y1: 3.925, caustic: 0.45, lift: 0.5 });
   const liquid = new T.Mesh(facetedShell(liqRings, { concave: 0.012, bottomY: 0.09, topY: 3.925 }), liqMat);
   liquid.renderOrder = 1; g.add(liquid);
 
@@ -371,5 +362,5 @@ export function buildCilantro(renderer, logo, photo) {
   const back = new T.Mesh(new T.CylinderGeometry(LBL.r, LBL.r, lblH, BACK, 1, true, FRONT / 2 * FA, BACK * FA), lblMat(backLabel(renderer)));
   [front, back].forEach(m => { m.position.y = (LBL.y0 + LBL.y1) / 2; m.renderOrder = 2; g.add(m); });
 
-  return { group: g };
+  return { group: g, update(t) { liqMat.uniforms.uTime.value = t; } };
 }
