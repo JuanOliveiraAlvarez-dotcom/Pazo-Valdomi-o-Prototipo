@@ -1,0 +1,13 @@
+/* Fuentes alojadas en el propio servidor (sin llamadas a Google: más rápido y sin problemas de RGPD). Licencia SIL OFL. */
+@font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 400; font-display: swap; src: url(../fonts/cormorant-garamond-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: italic; font-weight: 400; font-display: swap; src: url(../fonts/cormorant-garamond-latin-400-italic.woff2) format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 500; font-display: swap; src: url(../fonts/cormorant-garamond-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Jost'; font-style: normal; font-weight: 300; font-display: swap; src: url(../fonts/jost-latin-300-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Jost'; font-style: normal; font-weight: 400; font-display: swap; src: url(../fonts/jost-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Jost'; font-style: normal; font-weight: 500; font-display: swap; src: url(../fonts/jost-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Oswald'; font-style: normal; font-weight: 600; font-display: swap; src: url(../fonts/oswald-latin-600-normal.woff2) format('woff2'); }
+/* Tipografías de la etiqueta de Licor Cilantro (solo las usa la botella 3D) */
+@font-face { font-family: 'Rokkitt'; font-style: normal; font-weight: 800; font-display: swap; src: url(../fonts/rokkitt-latin-800-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Jost'; font-style: normal; font-weight: 600; font-display: swap; src: url(../fonts/jost-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Homemade Apple'; font-style: normal; font-weight: 400; font-display: swap; src: url(../fonts/homemade-apple-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Cutive Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(../fonts/cutive-mono-latin-400-normal.woff2) format('woff2'); }

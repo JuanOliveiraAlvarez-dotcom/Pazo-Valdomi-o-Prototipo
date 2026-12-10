@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pazo de Valdomiño · Propuesta de rediseño web</title>
+  <meta name="claude:search" content="Prototipo de rediseño web de una destilería gallega. Al entrar, una cortina con el logotipo se abre sobre una botella de licor de hierbas de vidrio ámbar en 3D, delante de una sala de alambiques de cobre; se gira arrastrando, muestra puntos de información y suelta semillas al pulsarla. Más abajo una botella blanca gira con el scroll y cambia de etiqueta y de líquido; hay catálogo filtrable, historia, premios y contacto.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Destilería familiar en Goián (Baixo Miño, Galicia). Aguardiente de orujo de Albariño de triple destilación, licores de hierbas y café con IGP, Licor Cilantro de 1877 y ginebra ecológica ADA Organic.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pazo de Valdomiño">
+  <meta property="og:title" content="Pazo de Valdomiño · La única destilería que sigue siendo una destilería">
+  <meta property="og:description" content="Destilamos en Goián desde 1996. Orujo de Albariño, licores con IGP, Licor Cilantro (1877) y ginebra ecológica.">
+  <meta property="og:image" content="img/productos/cilantro.webp">
+  <meta name="theme-color" content="#0e1310">
+  <link rel="icon" href="img/logo-c.svg" type="image/svg+xml">
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5.3.1/latin-400.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5.3.1/latin-400-italic.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5.3.1/latin-500.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jost@5.3.1/latin-300.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jost@5.3.1/latin-400.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jost@5.3.1/latin-500.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jost@5.3.1/latin-600.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/oswald@5.1.0/latin-600.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/rokkitt@5.3.1/latin-800.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/homemade-apple@5.3.1/latin-400.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cutive-mono@5.3.1/latin-400.css">
+  <link rel="preload" as="image" href="img/fotos/destileria.webp">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+  </script>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "Pazo de Valdomiño",
+    "url": "https://pazovaldomino.es/",
+    "logo": "https://pazovaldomino.es/wp-content/uploads/2025/12/logo-c.svg",
+    "foundingDate": "1996",
+    "email": "comunicacion@pazovaldomino.es",
+    "telephone": "+34 986 609 707",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "Rúa Centinela, 1",
+      "postalCode": "36750",
+      "addressLocality": "Goián, Tomiño",
+      "addressRegion": "Pontevedra",
+      "addressCountry": "ES"
+    },
+    "sameAs": [
+      "https://www.instagram.com/pazodevaldomino/",
+      "https://es-es.facebook.com/PazodeValdomino/",
+      "https://www.linkedin.com/company/pazo-de-valdomi%C3%B1o-sa/"
+    ]
+  }
+  </script>
+<style>.proto-badge{position:fixed;left:16px;bottom:16px;z-index:60;margin:0;padding:8px 14px;background:rgba(13,18,15,.88);color:#f3eee5;font:400 12px/1.3 Jost,system-ui,sans-serif;letter-spacing:.04em;border:1px solid rgba(243,238,229,.25);border-radius:999px;pointer-events:none}@media(max-width:600px){.proto-badge{left:10px;right:10px;bottom:10px;text-align:center}}</style>
+</head>
+<body>
+<!-- ============ ANIMACIÓN DE ENTRADA ============ -->
+<div class="intro" id="intro" aria-hidden="true">
+  <div class="intro__panel intro__panel--top"></div>
+  <div class="intro__panel intro__panel--bottom"></div>
+  <div class="intro__center">
+    <img class="intro__logo" src="img/logo-w.svg" alt="" width="96" height="90">
+    <p class="intro__name"><span>P</span><span>a</span><span>z</span><span>o</span><span>&nbsp;</span><span>d</span><span>e</span><span>&nbsp;</span><span>V</span><span>a</span><span>l</span><span>d</span><span>o</span><span>m</span><span>i</span><span>ñ</span><span>o</span></p>
+    <p class="intro__sub">Goián · desde 1996</p>
+    <div class="intro__bar"><span></span></div>
+  </div>
+</div>
+<script>
+  // Bloquea el scroll mientras dura la entrada (el resto lo gestiona main.js)
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('is-intro');
+  else document.getElementById('intro').hidden = true;
+</script>
+<a class="skip" href="#main">Saltar al contenido</a>
+<p class="proto-badge">Propuesta de rediseño · prototipo, no es la web oficial</p>
+
+<!-- ============ CABECERA ============ -->
+<header class="header" id="header">
+  <a href="#inicio" class="header__logo" aria-label="Pazo de Valdomiño, inicio">
+    <img src="img/logo-w.svg" alt="Pazo de Valdomiño" width="64" height="60">
+  </a>
+  <nav class="nav" id="nav" aria-label="Principal">
+    <a href="#botellas">La botella</a>
+    <a href="#marcas">Marcas</a>
+    <a href="#coleccion">Colección</a>
+    <a href="#destileria">Destilería</a>
+    <a href="#premios">Premios</a>
+    <a href="#distribuidores">Distribuidores</a>
+    <a href="#contacto" class="nav__cta">Contacto</a>
+  </nav>
+  <button class="burger" id="burger" aria-controls="nav" aria-expanded="false" aria-label="Abrir menú">
+    <span></span><span></span>
+  </button>
+</header>
+
+<main id="main">
+
+<!-- ============ HERO ============ -->
+<section class="hero" id="inicio">
+  <img class="hero__bg" src="img/fotos/destileria.webp" alt="" fetchpriority="high">
+  <canvas class="hero__distillery" id="distillery" aria-hidden="true"></canvas>
+  <div class="hero__beam" aria-hidden="true"></div>
+  <div class="hero__stage">
+    <canvas class="hero__canvas" id="bottle-hero" tabindex="0" role="img" aria-label="Botella de Licor Cilantro en 3D. Arrástrala o usa las flechas para girarla; pulsa Intro para soltar las semillas."></canvas>
+    <img class="hero__fallback" src="img/productos/cilantro.webp" alt="Botella de Licor de hierbas Cilantro, receta de 1877" width="640" height="866">
+    <div class="hotspots">
+      <div class="hotspot" data-ang="-0.78" data-y="2.86"><button type="button" aria-expanded="false" aria-label="Receta de 1877"><span>+</span></button>
+        <p><b>Receta de 1877</b>La introdujo en Goián D. Manuel Ozores y se ha transmitido de generación en generación.</p></div>
+      <div class="hotspot" data-ang="0.45" data-y="1.35" data-r="1.0"><button type="button" aria-expanded="false" aria-label="Las hierbas"><span>+</span></button>
+        <p><b>Cilantro, canela y anís</b>Hierbas aromáticas y medicinales maceradas en nuestro aguardiente de orujo.</p></div>
+      <div class="hotspot" data-ang="0.15" data-y="5.02" data-r="0.39"><button type="button" aria-expanded="false" aria-label="Graduación y reposo"><span>+</span></button>
+        <p><b>33 % vol · 3 meses</b>Reposa tres meses antes de embotellarse. Tostado, balsámico y muy digestivo.</p></div>
+      <div class="hotspot" data-ang="1.08" data-y="3.29"><button type="button" aria-expanded="false" aria-label="Origen"><span>+</span></button>
+        <p><b>Orixe: Goián</b>Baixo Miño, en la orilla gallega del río, frente a Portugal.</p></div>
+    </div>
+    <p class="hero__hint" id="hero-hint"><span class="hero__hint-ico" aria-hidden="true"></span>Arrastra para girarla<span class="hero__hint-long">&nbsp;· toca para soltar las semillas</span></p>
+    <p class="hero__caption">Licor de hierbas <b>Cilantro</b> · receta de 1877</p>
+  </div>
+  <div class="hero__content">
+    <p class="eyebrow hero__in" style="--d:.1s">Goián · Baixo Miño · Galicia · Desde 1996</p>
+    <h1 class="hero__title">
+      <span class="line"><span class="hero__in" style="--d:.2s">La única destilería</span></span>
+      <span class="line"><span class="hero__in" style="--d:.32s">que <em>sigue siendo</em></span></span>
+      <span class="line"><span class="hero__in" style="--d:.44s">una destilería.</span></span>
+    </h1>
+    <p class="hero__lead hero__in" style="--d:.6s">En un mundo de marcas que solo fabrican, nosotros destilamos. Aguardiente de orujo de Albariño, licores con IGP y ginebra ecológica, hechos en casa a orillas del Miño.</p>
+    <div class="hero__actions hero__in" style="--d:.72s">
+      <a href="#botellas" class="btn btn--light">Descubre la botella</a>
+      <a href="#coleccion" class="btn btn--ghost-light">Ver la colección</a>
+    </div>
+  </div>
+  <a href="#cifras" class="hero__scroll" aria-label="Seguir bajando"><span></span></a>
+</section>
+
+<!-- ============ CIFRAS ============ -->
+<section class="figures" id="cifras" aria-label="Pazo de Valdomiño en cifras">
+  <div class="figure reveal"><span class="figure__n" data-count="1877">1877</span><span class="figure__l">Año de la receta del Licor Cilantro, nacida en Goián</span></div>
+  <div class="figure reveal"><span class="figure__n" data-count="1996">1996</span><span class="figure__l">Sale al mercado nuestra primera botella</span></div>
+  <div class="figure reveal"><span class="figure__n" data-count="3">3</span><span class="figure__l">Destilaciones para nuestro orujo de Albariño</span></div>
+  <div class="figure reveal"><span class="figure__n" data-count="20">20</span><span class="figure__l">Referencias en seis marcas propias</span></div>
+</section>
+
+<div class="marquee" aria-hidden="true"><div class="marquee__track">
+  <span>Destilamos</span><i></i><span>Maceramos</span><i></i><span>Reposamos</span><i></i><span>Desde 1996</span><i></i><span>Goián</span><i></i>
+  <span>Destilamos</span><i></i><span>Maceramos</span><i></i><span>Reposamos</span><i></i><span>Desde 1996</span><i></i><span>Goián</span><i></i>
+</div></div>
+
+<!-- ============ LA BOTELLA ============ -->
+<section class="bottle" id="botellas">
+  <div class="section-head section-head--light">
+    <p class="eyebrow">Pazo de Valdomiño · Gama premium</p>
+    <h2 class="h2 reveal">Cada botella<br>lleva su <em>número</em>.</h2>
+    <p class="section-head__lead reveal">Una botella blanca y opaca, de formas redondeadas, que se mira como un objeto. Sobre ella, una sola cifra: la que resume cómo se hizo lo que hay dentro. Sigue bajando y gírala.</p>
+  </div>
+
+  <div class="scrolly" id="scrolly">
+    <div class="scrolly__sticky">
+      <span class="scrolly__num" id="scrolly-num" aria-hidden="true">3</span>
+      <canvas class="scrolly__canvas" id="bottle-scroll" role="img" aria-label="Botella de Pazo de Valdomiño en 3D que gira al hacer scroll"></canvas>
+      <ol class="scrolly__dots" aria-hidden="true"><li class="is-on"></li><li></li><li></li></ol>
+    </div>
+    <div class="scrolly__steps">
+      <article class="step" data-step="0">
+        <img class="step__fallback" src="img/productos/pv-aguardiente.webp" alt="Botella AGR 3 de Pazo de Valdomiño" loading="lazy" width="640" height="852">
+        <p class="step__tag">AGR <b>3</b></p>
+        <h3 class="step__title">3 destilaciones</h3>
+        <p class="step__text">Aguardiente de orujo de Albariño. El bagazo fermenta veinte días, pasa tres veces por el alambique y reposa un año antes de embotellarse.</p>
+        <p class="step__meta">Orujo de Galicia IG · 70 cl · 40% vol</p>
+        <button class="step__btn" data-product="pv-aguardiente">Ver ficha completa</button>
+      </article>
+      <article class="step" data-step="1">
+        <img class="step__fallback" src="img/productos/pv-hierbas.webp" alt="Botella LCR 7 de Pazo de Valdomiño" loading="lazy" width="640" height="852">
+        <p class="step__tag">LCR <b>7</b></p>
+        <h3 class="step__title">7 hierbas</h3>
+        <p class="step__text">Siete hierbas aromáticas y medicinales maceradas en frío en aguardiente de orujo de Galicia, destiladas y en reposo al menos tres meses.</p>
+        <p class="step__meta">Licor de hierbas de Galicia IG · 70 cl · 30% vol</p>
+        <button class="step__btn" data-product="pv-hierbas">Ver ficha completa</button>
+      </article>
+      <article class="step" data-step="2">
+        <img class="step__fallback" src="img/productos/pv-cafe.webp" alt="Botella LCR 31 de Pazo de Valdomiño" loading="lazy" width="640" height="852">
+        <p class="step__tag">LCR <b>31</b></p>
+        <h3 class="step__title">31 días</h3>
+        <p class="step__text">Café de la región de Cerrado (Brasil) macerado 31 días en orujo. Después, doce meses de reposo antes de llegar a la botella.</p>
+        <p class="step__meta">Licor café de Galicia IG · 70 cl · 30% vol</p>
+        <button class="step__btn" data-product="pv-cafe">Ver ficha completa</button>
+      </article>
+    </div>
+  </div>
+
+  <div class="bottle__award reveal">
+    <img src="img/fotos/lcr31-rojo.webp" alt="Botella LCR 31 bajo un haz de luz roja" loading="lazy" width="1600" height="1039">
+    <div class="bottle__award-text">
+      <p class="eyebrow">Diseño premiado</p>
+      <p class="bottle__quote">Pentawards <em>Silver</em> 2019<br>Catas de Galicia · <em>Mellor Deseño</em> 2021</p>
+      <p>La botella de Pazo de Valdomiño ha sido reconocida en los premios internacionales de packaging y en las Catas de Galicia.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MARCAS ============ -->
+<section class="brands" id="marcas">
+  <div class="section-head">
+    <p class="eyebrow">Seis marcas · una destilería</p>
+    <h2 class="h2 reveal">Autenticidad con<br><em>denominación propia</em>.</h2>
+  </div>
+
+  <ul class="brandlist">
+    <li class="brand reveal" style="--accent:#e9e2d5">
+      <a href="#coleccion" data-filter="pv">
+        <span class="brand__idx">01</span>
+        <span class="brand__name">Pazo de Valdomiño</span>
+        <span class="brand__claim">Auténtico. Gallego. Inconfundible. Orujo, hierbas y café con IGP.</span>
+        <img class="brand__img" src="img/fotos/bg-pv.webp" alt="" loading="lazy">
+      </a>
+    </li>
+    <li class="brand reveal" style="--accent:#e46d63">
+      <a href="#coleccion" data-filter="ada">
+        <span class="brand__idx">02</span>
+        <span class="brand__name">ADA Organic</span>
+        <span class="brand__claim">Cuando el bosque se detiene, nace su espíritu. Ginebra ecológica de triple destilación.</span>
+        <img class="brand__img" src="img/fotos/ada-mar.webp" alt="" loading="lazy">
+      </a>
+    </li>
+    <li class="brand reveal" style="--accent:#c98a4b">
+      <a href="#coleccion" data-filter="cilantro">
+        <span class="brand__idx">03</span>
+        <span class="brand__name">Cilantro</span>
+        <span class="brand__claim">Antes de que existieran las modas, ya existía esta receta. Goián, 1877.</span>
+        <img class="brand__img" src="img/fotos/bg-cilantro.webp" alt="" loading="lazy">
+      </a>
+    </li>
+    <li class="brand reveal" style="--accent:#7fb3c9">
+      <a href="#coleccion" data-filter="fdf">
+        <span class="brand__idx">04</span>
+        <span class="brand__name">Fonte do Frade</span>
+        <span class="brand__claim">Lleva el nombre del manantial de Goián. Etiquetas ilustradas con las ciudades de Galicia.</span>
+        <img class="brand__img" src="img/fotos/fdf-gama.webp" alt="" loading="lazy">
+      </a>
+    </li>
+    <li class="brand reveal" style="--accent:#3fb6c8">
+      <a href="#coleccion" data-filter="gal">
+        <span class="brand__idx">05</span>
+        <span class="brand__name">Galifornia</span>
+        <span class="brand__claim">Galicia sin filtros. Licores sencillos, honestos y con el punto justo de frescura.</span>
+        <img class="brand__img" src="img/fotos/gal-gama.webp" alt="" loading="lazy">
+      </a>
+    </li>
+    <li class="brand reveal" style="--accent:#e2c23a">
+      <a href="#coleccion" data-filter="danger">
+        <span class="brand__idx">06</span>
+        <span class="brand__name">Danger</span>
+        <span class="brand__claim">High fun &amp; keep close. Crema de licor para servir muy fría.</span>
+        <img class="brand__img brand__img--contain" src="img/productos/danger.webp" alt="" loading="lazy">
+      </a>
+    </li>
+  </ul>
+</section>
+
+<!-- ============ COLECCIÓN ============ -->
+<section class="collection" id="coleccion">
+  <div class="section-head">
+    <p class="eyebrow">La colección</p>
+    <h2 class="h2 reveal">Todas nuestras <em>botellas</em>.</h2>
+  </div>
+
+  <div class="filters" role="toolbar" aria-label="Filtrar por marca">
+    <button class="chip is-active" data-filter="all" aria-pressed="true">Todas</button>
+    <button class="chip" data-filter="pv" aria-pressed="false">Pazo de Valdomiño</button>
+    <button class="chip" data-filter="ada" aria-pressed="false">ADA Organic</button>
+    <button class="chip" data-filter="cilantro" aria-pressed="false">Cilantro</button>
+    <button class="chip" data-filter="fdf" aria-pressed="false">Fonte do Frade</button>
+    <button class="chip" data-filter="gal" aria-pressed="false">Galifornia</button>
+    <button class="chip" data-filter="danger" aria-pressed="false">Danger</button>
+  </div>
+
+  <div class="grid" id="grid" aria-live="polite"></div>
+</section>
+
+<!-- ============ DESTILERÍA ============ -->
+<section class="distillery" id="destileria">
+  <div class="distillery__intro">
+    <div class="distillery__photo reveal">
+      <img src="img/fotos/destileria.webp" alt="Alambiques de cobre en la destilería de Goián" loading="lazy" width="852" height="1202">
+    </div>
+    <div class="distillery__text">
+      <p class="eyebrow">El cómo</p>
+      <h2 class="h2 reveal">No compramos extractos:<br><em>los creamos</em>.</h2>
+      <p class="reveal">Maceramos frutas y botánicos seleccionados uno a uno por calidad, aroma y origen, y los dejamos trabajar despacio. Después los destilamos en casa, sin prisas y sin trucos, para obtener la pureza y la concentración que buscamos.</p>
+      <p class="reveal">En nuestro licor café usamos únicamente grano de café de tueste natural, que maceramos durante semanas junto a otros ingredientes para sacar todo su carácter. Porque si no lo hacemos así, no sería nuestro.</p>
+    </div>
+  </div>
+
+  <ol class="process">
+    <li class="reveal"><span class="process__n">01</span><h3>Bagazo de Albariño</h3><p>Seleccionamos el bagazo de uva Albariño del Baixo Miño, al sur de la D.O. Rías Baixas.</p></li>
+    <li class="reveal"><span class="process__n">02</span><h3>Fermentación</h3><p>El bagazo fermenta durante veinte días antes de pasar al alambique.</p></li>
+    <li class="reveal"><span class="process__n">03</span><h3>Triple destilación</h3><p>Tres pasos por el alambique para un aguardiente brillante, cristalino y de tonos plateados.</p></li>
+    <li class="reveal"><span class="process__n">04</span><h3>Reposo</h3><p>Un año de reposo antes de embotellar. Los licores, además, maceran semanas o meses.</p></li>
+  </ol>
+
+  <div class="mosaic">
+    <img class="reveal" src="img/fotos/el-como.webp" alt="Manos sosteniendo semillas de cilantro junto al alambique" loading="lazy">
+    <img class="reveal" src="img/fotos/macerado.webp" alt="Interior de un depósito de maceración de cobre" loading="lazy">
+    <img class="reveal" src="img/fotos/catador.webp" alt="Maestro destilador oliendo el bagazo" loading="lazy">
+  </div>
+
+  <div class="timeline-wrap">
+    <h3 class="timeline__title">Nuestra historia</h3>
+    <ol class="timeline" tabindex="0" aria-label="Cronología, desplazable horizontalmente">
+      <li><b>1996</b><span>Nace en el barrio del Pazo, en Goián, y sale al mercado la primera botella: Pazo de Valdomiño.</span></li>
+      <li><b>2005</b><span>Nos mudamos para crecer. Nueva ubicación, misma actitud.</span></li>
+      <li><b>2009</b><span>Se incorpora VARMA y llegamos a toda España con su red comercial.</span></li>
+      <li><b>2011</b><span>Producimos por primera vez Barceló Cream, íntegramente en nuestra destilería.</span></li>
+      <li><b>2014</b><span>Premio Seed Program de DIAGEO por Ginabelle, frente a más de 300 fórmulas de Europa, América y Asia.</span></li>
+      <li><b>2015</b><span>Nueva sala de catas para catar, aprender y compartir.</span></li>
+      <li><b>2017</b><span>Primera gran ampliación: sala blanca, nueva línea de embotellado y sala de maceración.</span></li>
+      <li><b>2019</b><span>Certificación ISO 22000 de seguridad alimentaria.</span></li>
+      <li><b>2020</b><span>Segunda ampliación: oficinas nuevas y almacenes más grandes.</span></li>
+      <li><b>2021</b><span>Certificación IFS.</span></li>
+      <li><b>2025</b><span>Nuevos destilados del mundo para nuestros clientes: vodka, whisky y tequila.</span></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ ORIGEN ============ -->
+<section class="origin">
+  <img class="origin__bg" src="img/fotos/vinedo.webp" alt="" loading="lazy">
+  <div class="origin__content">
+    <p class="eyebrow">Origen</p>
+    <h2 class="h2 reveal">El jardín de la<br><em>costa gallega</em>.</h2>
+    <p class="reveal">Cerca de la frontera fluvial que el Miño traza entre España y Portugal se extiende la comarca del Baixo Miño. En Goián nacieron la receta del Cilantro, en 1877, de la mano de D. Manuel Ozores, y el manantial que da nombre a Fonte do Frade, cuya agua brota desde siempre con la misma pureza que nuestros destilados.</p>
+  </div>
+</section>
+
+<!-- ============ PREMIOS ============ -->
+<section class="awards" id="premios">
+  <div class="section-head">
+    <p class="eyebrow">Premios</p>
+    <h2 class="h2 reveal">El reconocimiento<br><em>viene solo</em>.</h2>
+    <p class="section-head__lead reveal">Ingredientes de verdad, destilación propia y un respeto absoluto por la tradición gallega.</p>
+  </div>
+
+  <div class="awards__cols">
+    <div class="awards__col reveal">
+      <h3>Pazo de Valdomiño</h3>
+      <ul>
+        <li><span>2025</span>Augardente<b class="medal medal--silver">Pote de Prata</b></li>
+        <li><span>2025</span>Licor café<b class="medal medal--bronze">Pote de Bronce</b></li>
+        <li><span>2024</span>Licor café<b class="medal medal--silver">Pote de Prata</b></li>
+        <li><span>2023</span>Licor de herbas<b class="medal medal--gold">Pote de Ouro</b></li>
+        <li><span>2023</span>Augardentes<b class="medal medal--bronze">Pote de Bronce</b></li>
+        <li><span>2022</span>Licor de herbas<b class="medal medal--gold">Pote de Ouro</b></li>
+        <li><span>2022</span>Augardente<b class="medal medal--silver">Pote de Prata</b></li>
+        <li><span>2021</span>Licor de herbas<b class="medal medal--gold">Pote de Ouro</b></li>
+        <li><span>2021</span>Diseño de botella<b class="medal">Mellor Deseño</b></li>
+        <li><span>2020</span>Licor café<b class="medal medal--gold">Pote de Ouro</b></li>
+        <li><span>2019</span>Pentawards<b class="medal medal--silver">Silver Award</b></li>
+      </ul>
+    </div>
+    <div class="awards__col reveal">
+      <h3>Fonte do Frade</h3>
+      <ul>
+        <li><span>2026</span>Augardentes<b class="medal medal--bronze">Pote de Bronce</b></li>
+        <li><span>2025</span>Licor de herbas<b class="medal medal--gold">Pote de Ouro</b></li>
+        <li><span>2022</span>Licor de herbas<b class="medal medal--gold">Pote de Ouro</b></li>
+        <li><span>2022</span>Licor de herbas<b class="medal medal--silver">Pote de Prata</b></li>
+        <li><span>2021</span>Orujo de Galicia<b class="medal medal--silver">Pote de Prata</b></li>
+      </ul>
+      <h3>ADA Organic</h3>
+      <ul>
+        <li><span>2025</span>Gin Berries · Premios Galicia Alimentación<b class="medal medal--gold">Producto Excelente</b></li>
+        <li><span>2022</span>Gin · Distinción Gallaecia<b class="medal">Mejor Producto Ecológico</b></li>
+      </ul>
+      <p class="awards__note">Potes: Catas de Galicia (AGACAL, Xunta de Galicia).</p>
+    </div>
+  </div>
+
+  <div class="seals reveal">
+    <figure><img src="img/sellos/CONSELLO-REGULADOR-2.svg" alt="Consello Regulador Augardentes e Licores Tradicionais de Galicia" loading="lazy"><figcaption>Indicación Geográfica</figcaption></figure>
+    <figure><img src="img/sellos/galicia-calidade-igp.svg" alt="Galicia Calidade, Indicación Geográfica Protegida" loading="lazy"><figcaption>Galicia Calidade</figcaption></figure>
+    <figure><img src="img/sellos/cragea.svg" alt="CRAEGA, agricultura ecológica de Galicia" loading="lazy"><figcaption>Agricultura ecológica</figcaption></figure>
+    <figure><span class="seal-text">ISO<br>22000</span><figcaption>Seguridad alimentaria</figcaption></figure>
+    <figure><span class="seal-text">IFS</span><figcaption>International Featured Standards</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ DISTRIBUIDORES ============ -->
+<section class="trade" id="distribuidores">
+  <img class="trade__bg" src="img/fotos/helecho.webp" alt="" loading="lazy">
+  <div class="trade__content">
+    <p class="eyebrow">Distribuidores y hostelería</p>
+    <h2 class="h2 reveal">Si buscas lo de siempre,<br><em>no somos para ti</em>.</h2>
+    <p class="reveal">Construimos relaciones con distribuidores que entienden el valor de una destilería que destila de verdad. Y si necesitas tu propia marca, también la elaboramos: desde 2011 producimos para terceros sin que la producción salga de nuestra casa.</p>
+    <ul class="trade__list reveal">
+      <li>Catálogo completo de 20 referencias en 70 cl</li>
+      <li>Fichas técnicas y material gráfico</li>
+      <li>Elaboración para marcas de terceros</li>
+    </ul>
+    <a href="#contacto" class="btn btn--light reveal" data-subject="distribuidor">Quiero distribuir</a>
+  </div>
+</section>
+
+<!-- ============ CONTACTO ============ -->
+<section class="contact" id="contacto">
+  <div class="contact__info">
+    <p class="eyebrow">Contacto</p>
+    <h2 class="h2">¿Quieres<br><em>conocernos</em>?</h2>
+    <dl>
+      <dt>Dirección</dt>
+      <dd>Rúa Centinela, 1<br>36750 Goián, Tomiño (Pontevedra)</dd>
+      <dt>Teléfono</dt>
+      <dd><a href="tel:+34986609707">+34 986 609 707</a></dd>
+      <dt>Email</dt>
+      <dd><a href="mailto:comunicacion@pazovaldomino.es">comunicacion@pazovaldomino.es</a></dd>
+    </dl>
+    <div class="social">
+      <a href="https://www.instagram.com/pazodevaldomino/" target="_blank" rel="noopener">Instagram</a>
+      <a href="https://es-es.facebook.com/PazodeValdomino/" target="_blank" rel="noopener">Facebook</a>
+      <a href="https://www.linkedin.com/company/pazo-de-valdomi%C3%B1o-sa/" target="_blank" rel="noopener">LinkedIn</a>
+    </div>
+  </div>
+
+  <form class="form" id="form" novalidate>
+    <fieldset class="form__who">
+      <legend>Te escribo como</legend>
+      <label><input type="radio" name="perfil" value="Distribuidor" checked> Distribuidor</label>
+      <label><input type="radio" name="perfil" value="Hostelería"> Hostelería</label>
+      <label><input type="radio" name="perfil" value="Particular"> Particular</label>
+      <label><input type="radio" name="perfil" value="Prensa"> Prensa</label>
+    </fieldset>
+    <div class="form__row">
+      <label class="field"><span>Nombre</span><input name="nombre" autocomplete="name" required></label>
+      <label class="field"><span>Empresa <small>(opcional)</small></span><input name="empresa" autocomplete="organization"></label>
+    </div>
+    <div class="form__row">
+      <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
+      <label class="field"><span>Teléfono <small>(opcional)</small></span><input name="telefono" type="tel" autocomplete="tel"></label>
+    </div>
+    <label class="field"><span>Mensaje</span><textarea name="mensaje" rows="4" required></textarea></label>
+    <label class="check"><input type="checkbox" name="privacidad" required> He leído y acepto la <a href="https://pazovaldomino.es/politica-privacidad/">política de privacidad</a>.</label>
+    <button class="btn btn--dark" type="submit">Enviar mensaje</button>
+    <p class="form__status" role="status"></p>
+  </form>
+</section>
+
+</main>
+
+<!-- ============ PIE ============ -->
+<footer class="footer">
+  <div class="footer__top">
+    <img src="img/logo-w.svg" alt="Pazo de Valdomiño" width="90" height="85">
+    <p class="footer__claim">Destilamos en Goián desde 1996.</p>
+    <a class="footer__grant" href="https://pazovaldomino.es/subvenciones/"><img src="img/xunta-subvencions.webp" alt="Xunta de Galicia · Cofinanciado por la Unión Europea" loading="lazy" width="300" height="95"></a>
+  </div>
+  <p class="footer__responsible">Bebe con moderación. Prohibida la venta de bebidas alcohólicas a menores de 18 años.</p>
+  <div class="footer__bottom">
+    <span>© 2026 Pazo de Valdomiño, S.A.</span>
+    <nav aria-label="Legal">
+      <a href="https://pazovaldomino.es/aviso-legal/">Aviso legal</a>
+      <a href="https://pazovaldomino.es/politica-privacidad/">Privacidad</a>
+      <a href="https://pazovaldomino.es/politica-de-cookies/">Cookies</a>
+      <a href="https://pazovaldomino.es/subvenciones/">Subvenciones</a>
+    </nav>
+  </div>
+</footer>
+
+<!-- ============ FICHA DE PRODUCTO ============ -->
+<dialog class="sheet" id="sheet" aria-labelledby="sheet-title">
+  <button class="sheet__close" aria-label="Cerrar ficha">×</button>
+  <div class="sheet__img"><img id="sheet-img" alt=""></div>
+  <div class="sheet__body">
+    <p class="eyebrow" id="sheet-brand"></p>
+    <h2 class="sheet__title" id="sheet-title"></h2>
+    <p class="sheet__meta" id="sheet-meta"></p>
+    <dl class="sheet__dl" id="sheet-dl"></dl>
+    <a href="#contacto" class="btn btn--dark" id="sheet-cta">¿Dónde comprarlo?</a>
+  </div>
+</dialog>
+
+<script src="js/productos.js"></script>
+<script src="js/main.js"></script>
+<script type="module" src="js/escena3d.js" onerror="document.documentElement.classList.add('no-webgl');window.__pv3dReady=true;window.dispatchEvent(new Event('pv:3d-ready'))"></script>
+</body>
+</html>

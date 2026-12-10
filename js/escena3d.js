@@ -1,0 +1,415 @@
+/*
+  Escenas 3D de la web (Three.js r160, módulos ES).
+  1. Portada: botella de Licor Cilantro (js/cilantro3d.js) delante de una sala de alambiques de cobre
+     (js/destileria3d.js). La botella se gira arrastrando, tiene puntos de interés y al pulsarla suelta semillas.
+  2. "Cada botella lleva su número": botella blanca de Pazo de Valdomiño que gira con el scroll
+     y cambia de etiqueta (AGR 3 → LCR 7 → LCR 31) y de líquido.
+*/
+import * as THREE from 'three';
+import { clamp, smooth, easeOut, rng, tracked, texFrom, loadImage, makeRenderer, studio, contactShadow } from './util3d.js';
+import { buildCilantro } from './cilantro3d.js';
+import { buildDistillery } from './destileria3d.js';
+
+const T = THREE;
+const root = document.documentElement;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SERIF = '"Cormorant Garamond", "Times New Roman", serif';
+
+function ready(ok) {
+  root.classList.add(ok ? 'has-webgl' : 'no-webgl');
+  window.__pv3dReady = true;
+  window.dispatchEvent(new Event('pv:3d-ready'));
+}
+
+/* Semillas de cilantro que flotan alrededor de la botella */
+function buildSeeds(count) {
+  const geo = new T.IcosahedronGeometry(0.034, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {   // estrías de la semilla
+    const v = new T.Vector3().fromBufferAttribute(pos, i);
+    const a = Math.atan2(v.z, v.x);
+    v.multiplyScalar(1 + 0.08 * Math.sin(a * 10));
+    pos.setXYZ(i, v.x, v.y * 0.92, v.z);
+  }
+  geo.computeVertexNormals();
+  const mat = new T.MeshStandardMaterial({ color: '#8a6438', roughness: 0.95, flatShading: true, envMapIntensity: 0.5 });
+  const mesh = new T.InstancedMesh(geo, mat, count);
+  const r = rng(42);
+  const seeds = [];
+  for (let i = 0; i < count; i++) {
+    const ang = r() * Math.PI * 2, rad = 1.6 + r() * 2.2;
+    seeds.push({
+      home: new T.Vector3(Math.cos(ang) * rad, 0.4 + r() * 5.2, Math.sin(ang) * rad - 0.4),
+      p: new T.Vector3(0, 2.5, 0), v: new T.Vector3(), phase: r() * 10, spin: new T.Euler(r() * 6, r() * 6, r() * 6),
+      size: 0.7 + r() * 0.6
+    });
+  }
+  return { mesh, seeds };
+}
+
+/* =========================================================
+   2. BOTELLA BLANCA (gama Pazo de Valdomiño)
+   ========================================================= */
+const WB = [
+  { code: 'AGR', num: '3', codeColor: '#34488f', liquid: '#e9f2ef', opacity: 0.18, glow: 0.06,
+    lines: [['PAZO DE', 'brand'], ['VALDOMIÑO', 'brandBig'], ['ORUJO DE GALICIA', 'small'], ['Indicación Geográfica', 'italic']], vol: '70cl  40%vol' },
+  { code: 'LCR', num: '7', codeColor: '#8b3a2c', liquid: '#78a804', opacity: 0.93, glow: 0.3,
+    lines: [['LICOR DE', 'small'], ['HIERBAS DE GALICIA', 'small'], ['Indicación Geográfica', 'italic'], ['PAZO DE', 'brand'], ['VALDOMIÑO', 'brandBig']], vol: '70cl  30%vol' },
+  { code: 'LCR', num: '31', codeColor: '#b3322a', liquid: '#060100', opacity: 0.995, glow: 0,
+    lines: [['PAZO DE', 'brand'], ['VALDOMIÑO', 'brandBig'], ['LICOR', 'smallRed'], ['CAFÉ DE GALICIA', 'small'], ['Indicación Geográfica', 'italic']], vol: '70cl  30%vol' }
+];
+// perfil medido sobre las fotografías oficiales (radio, altura): cuerpo casi recto que se estrecha un poco, hombro corto
+const WB_CTRL = [[0.56, 0], [0.6, 0.05], [0.615, 0.2], [0.62, 0.5], [0.622, 0.87], [0.6166, 1.084], [0.601, 1.449], [0.5953, 1.596],
+  [0.583, 1.888], [0.5618, 2.18], [0.5496, 2.473], [0.5405, 2.765], [0.531, 2.838], [0.507, 2.911], [0.461, 2.984], [0.391, 3.057],
+  [0.309, 3.13], [0.255, 3.2], [0.25, 3.3], [0.25, 3.9]];
+const wbCurve = new T.SplineCurve(WB_CTRL.map(([r, y]) => new T.Vector2(r, y))).getSpacedPoints(400);
+const wbR = y => { for (let i = 1; i < wbCurve.length; i++) if (wbCurve[i].y >= y) { const a = wbCurve[i - 1], b = wbCurve[i]; return a.x + (b.x - a.x) * (y - a.y) / ((b.y - a.y) || 1); } return 0.26; };
+const wbProfile = (y0, y1, n, s = 1) => { const p = []; for (let i = 0; i <= n; i++) { const y = y0 + (y1 - y0) * i / n; p.push(new T.Vector2(wbR(y) * s, y)); } return p; };
+const SL0 = 1.133, SL1 = 3.30, CAP0 = 3.20, CAP1 = 3.98, CAPR = 0.2725, CAPR0 = 0.256;
+
+function whiteLabel(s, renderer) {
+  const TW = 2048, TH = 1024, PXV = TH / (SL1 - SL0), F = 0.76, SC = F / 0.6;
+  const c = document.createElement('canvas'); c.width = TW; c.height = TH;
+  const k = c.getContext('2d');
+  const gr = k.createLinearGradient(0, 0, 0, TH); gr.addColorStop(0, '#f5f2ec'); gr.addColorStop(1, '#ece7de');
+  k.fillStyle = gr; k.fillRect(0, 0, TW, TH);
+  const at = (y, fn) => { const pxH = TW / (2 * Math.PI * wbR(y)); k.save(); k.translate(TW / 2, (SL1 - y) * PXV); k.scale(F * pxH / PXV, F); fn(k); k.restore(); };
+  at(2.1, q => {
+    q.fillStyle = s.codeColor; q.font = `400 34px ${SERIF}`;
+    const cw = q.measureText(s.code).width + 8 * (s.code.length - 1);
+    q.font = `400 92px ${SERIF}`; const nw = q.measureText(s.num).width; const tot = cw + 14 + nw;
+    q.font = `400 34px ${SERIF}`; tracked(q, s.code, -tot / 2 + cw / 2, 0, 8);
+    q.font = `400 92px ${SERIF}`; q.fillText(s.num, -tot / 2 + cw + 14, 6);
+  });
+  let y = 1.88;
+  const step = { brand: 0.088, brandBig: 0.1, small: 0.06, smallRed: 0.06, italic: 0.058 };
+  s.lines.forEach(([text, kind], i) => {
+    if (i > 0 && (kind === 'brand' || (kind === 'small' && s.lines[i - 1][1] === 'brandBig'))) y -= 0.035 * SC;
+    at(y, q => {
+      q.fillStyle = kind === 'smallRed' ? s.codeColor : '#24211d';
+      if (kind === 'brand') { q.font = `500 30px ${SERIF}`; tracked(q, text, 0, 0, 9); }
+      else if (kind === 'brandBig') { q.font = `500 52px ${SERIF}`; tracked(q, text, 0, 0, 12); }
+      else if (kind === 'italic') { q.font = `italic 400 22px ${SERIF}`; tracked(q, text, 0, 0, 2); }
+      else { q.font = `500 22px ${SERIF}`; tracked(q, text, 0, 0, 6); }
+    });
+    y -= step[kind] * SC;
+  });
+  at(0.92, q => { q.font = `italic 400 18px ${SERIF}`; q.fillStyle = '#4a4640'; q.fillText(s.vol, 70, 0); });
+  return texFrom(c, renderer);
+}
+
+// photos: fundas y tapón desenrollados de las fotos oficiales (img/funda-*.webp, img/tapon-pv.webp); si faltan, se dibujan
+function buildWhite(renderer, photos = {}) {
+  const g = new T.Group();
+  const labels = WB.map((s, i) => photos.sleeves?.[i] ? texFrom(photos.sleeves[i], renderer) : whiteLabel(s, renderer));
+  const sleeveMat = new T.MeshPhysicalMaterial({ map: labels[0], roughness: 0.38, clearcoat: 0.85, clearcoatRoughness: 0.1,
+    sheen: 0.4, sheenRoughness: 0.6, sheenColor: '#ffffff', envMapIntensity: 0.8 });
+  g.add(new T.Mesh(new T.LatheGeometry(wbProfile(SL0, SL1, 160), 128, -Math.PI, Math.PI * 2), sleeveMat));
+
+  const cc = document.createElement('canvas'); const CH = 420, CW = Math.round(CH / (CAP1 - CAP0) * 2 * Math.PI * CAPR);
+  cc.width = CW; cc.height = CH; const ck = cc.getContext('2d');
+  ck.fillStyle = '#f3efe7'; ck.fillRect(0, 0, CW, CH); ck.translate(CW / 2, CH / 2); ck.rotate(-Math.PI / 2);
+  ck.fillStyle = '#2a2622'; ck.textBaseline = 'middle';
+  ck.font = `500 15px ${SERIF}`; tracked(ck, 'PAZO DE', 0, -12, 4); ck.font = `500 19px ${SERIF}`; tracked(ck, 'VALDOMIÑO', 0, 10, 5);
+  const capPts = []; for (let i = 0; i <= 24; i++) capPts.push(new T.Vector2(CAPR0 + (CAPR - CAPR0) * i / 24, CAP0 + (CAP1 - 0.05 - CAP0) * i / 24));
+  for (let i = 1; i <= 8; i++) { const a = i / 8 * Math.PI / 2; capPts.push(new T.Vector2(CAPR - 0.05 + Math.cos(a) * 0.05, CAP1 - 0.05 + Math.sin(a) * 0.05)); }
+  capPts.push(new T.Vector2(0, CAP1));
+  const capGeo = new T.LatheGeometry(capPts, 128, -Math.PI, Math.PI * 2);
+  { const pos = capGeo.attributes.position, uv = capGeo.attributes.uv;   // v proporcional a la altura
+    for (let i = 0; i < uv.count; i++) uv.setY(i, (pos.getY(i) - CAP0) / (CAP1 - CAP0)); }
+  g.add(new T.Mesh(capGeo,
+    new T.MeshPhysicalMaterial({ map: texFrom(photos.cap || cc, renderer), roughness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.2, envMapIntensity: 0.8 })));
+  const ring = new T.Mesh(new T.TorusGeometry(CAPR0 - 0.003, 0.005, 8, 128), new T.MeshStandardMaterial({ color: '#bdb6aa', roughness: 0.6 }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = CAP0 + 0.004; g.add(ring);
+
+  const glass = new T.Mesh(new T.LatheGeometry([new T.Vector2(0, 0.045), new T.Vector2(0.54, 0.0), ...wbProfile(0.0, SL0 + 0.01, 40)], 128),
+    new T.MeshPhysicalMaterial({ color: '#eef4f1', roughness: 0.02, transparent: true, opacity: 0.12, clearcoat: 1, clearcoatRoughness: 0.02,
+      envMapIntensity: 2.4, depthWrite: false }));
+  glass.renderOrder = 2; g.add(glass);
+  const liqMat = new T.MeshPhysicalMaterial({ color: WB[0].liquid, roughness: 0.25, transparent: true, opacity: WB[0].opacity,
+    envMapIntensity: 0.35, depthWrite: false, emissive: '#000000' });
+  const liquid = new T.Mesh(new T.LatheGeometry([new T.Vector2(0, 0.09), ...wbProfile(0.08, SL0 + 0.01, 30, 0.93)], 128), liqMat);
+  liquid.renderOrder = 1; g.add(liquid);
+
+  let idx = 0; const cA = new T.Color(), cB = new T.Color();
+  return {
+    group: g,
+    setLabel(i) { if (i !== idx) { idx = i; sleeveMat.map = labels[i]; sleeveMat.needsUpdate = true; } },
+    setLiquid(a, b, t) {
+      cA.set(WB[a].liquid); cB.set(WB[b].liquid); liqMat.color.copy(cA.lerp(cB, t));
+      liqMat.opacity = WB[a].opacity + (WB[b].opacity - WB[a].opacity) * t;
+      liqMat.emissive.copy(liqMat.color).multiplyScalar(WB[a].glow + (WB[b].glow - WB[a].glow) * t);
+    }
+  };
+}
+
+/* =========================================================
+   Montaje
+   ========================================================= */
+function stageFor(canvas, { fov, dist, lookY, camY, layout }) {
+  const renderer = makeRenderer(canvas);
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(fov, 1, 0.1, 200);
+  const st = { renderer, scene, camera, canvas, w: 1, h: 1 };
+  st.resize = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    st.w = w; st.h = h;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    camera.position.set(0, camY, dist * Math.max(1, 0.62 / camera.aspect));
+    camera.lookAt(0, lookY, 0); camera.updateProjectionMatrix();
+    if (layout) layout(st);
+  };
+  return st;
+}
+
+async function init() {
+  const heroCanvas = document.getElementById('bottle-hero');
+  const bgCanvas = document.getElementById('distillery');
+  const scrollCanvas = document.getElementById('bottle-scroll');
+  let hero, wstage, bg;
+  const rig = new T.Group();          // botella, sombra y semillas: se colocan a la derecha en pantallas anchas
+  const HERO = { fov: 24, dist: 19, lookY: 2.6, camY: 3.4 };
+  try {
+    if (document.fonts) await Promise.race([
+      Promise.all(['800 100px "Rokkitt"', '600 40px "Jost"', '400 40px "Homemade Apple"', '400 40px "Cutive Mono"', '600 80px "Oswald"',
+        '500 52px "Cormorant Garamond"', 'italic 400 22px "Cormorant Garamond"', '500 40px "Jost"'].map(f => document.fonts.load(f))),
+      new Promise(r => setTimeout(r, 3000))
+    ]);
+    hero = stageFor(heroCanvas, { ...HERO, layout: st => {
+      const wide = st.w / st.h > 1.05;
+      const halfW = st.camera.position.z * Math.tan(T.MathUtils.degToRad(HERO.fov / 2)) * st.camera.aspect;
+      rig.position.x = wide ? (0.7 * 2 - 1) * halfW : 0;
+    } });
+    wstage = stageFor(scrollCanvas, { fov: 26, dist: 10, lookY: 2.0, camY: 2.2 });
+    bg = { renderer: makeRenderer(bgCanvas, { alpha: false }) };
+    bg.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1) * 0.6);
+  } catch (e) { console.warn('3D no disponible', e); ready(false); return; }
+
+  /* ---------- fondo: sala de alambiques ---------- */
+  const dist = buildDistillery(bg.renderer);
+  bg.scene = dist.scene;
+  bg.camera = new T.PerspectiveCamera(26, 1, 0.1, 200);
+  bg.resize = () => {
+    const w = bgCanvas.clientWidth, h = bgCanvas.clientHeight; if (!w || !h) return;
+    bg.renderer.setSize(w, h, false); bg.camera.aspect = w / h;
+    const narrow = w / h < 1;
+    bg.camera.fov = narrow ? 52 : 30;
+    bg.base = narrow ? { x: 1, y: 3.2, z: 13, tx: -0.5, ty: -2.5 } : { x: 0, y: 3.6, z: 19, tx: -1, ty: 5 };
+    bg.camera.updateProjectionMatrix();
+  };
+
+  /* ---------- portada: Cilantro ---------- */
+  hero.scene.environment = studio(hero.renderer, '#ffb878');
+  const [logo, photo] = await Promise.all([loadImage('img/logo-c.svg'), loadImage('img/etiqueta-cilantro.webp')]);
+  const cil = buildCilantro(hero.renderer, logo, photo);
+  const pivot = new T.Group(); pivot.add(cil.group); rig.add(pivot);
+  rig.add(contactShadow(3.6, 0.8));
+  hero.scene.add(rig);
+  hero.scene.add(new T.AmbientLight('#ffffff', 0.12));
+  const key = new T.DirectionalLight('#fff1de', 2.3); key.position.set(-5, 8, 6); hero.scene.add(key);
+  const rim = new T.DirectionalLight('#ffb060', 3.4); rim.position.set(5, 6, -6); hero.scene.add(rim);
+  const fill = new T.DirectionalLight('#ff9a50', 0.9); fill.position.set(-6, 1, -4); hero.scene.add(fill);
+  const { mesh: seedMesh, seeds } = buildSeeds(reduce ? 0 : (innerWidth < 860 ? 40 : 64));
+  rig.add(seedMesh);
+
+  /* ---------- scroll: botella blanca ---------- */
+  wstage.scene.environment = studio(wstage.renderer);
+  const [s1, s2, s3, capImg] = await Promise.all(['funda-agr3', 'funda-lcr7', 'funda-lcr31', 'tapon-pv'].map(n => loadImage(`img/${n}.webp`)));
+  const white = buildWhite(wstage.renderer, { sleeves: [s1, s2, s3], cap: capImg });
+  wstage.scene.add(white.group);
+  wstage.scene.add(contactShadow(2.4, 0.55));
+  wstage.scene.add(new T.AmbientLight('#ffffff', 0.1));
+  const k2 = new T.DirectionalLight('#fff6ea', 2.4); k2.position.set(-5, 6, 4); wstage.scene.add(k2);
+  const r2 = new T.DirectionalLight('#ffd7a8', 2.2); r2.position.set(5, 5, -5); wstage.scene.add(r2);
+
+  [hero, wstage].forEach(s => { s.resize(); new ResizeObserver(s.resize).observe(s.canvas); });
+  bg.resize(); new ResizeObserver(bg.resize).observe(bgCanvas);
+  ready(true);
+
+  /* ---------- interacción en la portada ---------- */
+  const hint = document.getElementById('hero-hint');
+  let rotY = 0, velY = 0, tiltX = 0, dragging = false, lastX = 0, lastY = 0, moved = 0, lastInteract = -10, hop = 0;
+  heroCanvas.addEventListener('pointerdown', e => {
+    dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY;
+    heroCanvas.setPointerCapture(e.pointerId); root.classList.add('is-grabbing');
+  });
+  heroCanvas.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
+    moved += Math.abs(dx) + Math.abs(dy);
+    velY = dx * 0.012; rotY += velY; tiltX = clamp(tiltX + dy * 0.003, -0.25, 0.25);
+    lastInteract = clock;
+    if (moved > 12 && hint) hint.classList.add('is-gone');
+  });
+  const release = () => {
+    if (!dragging) return; dragging = false; root.classList.remove('is-grabbing');
+    if (moved < 8) burst();
+  };
+  heroCanvas.addEventListener('pointerup', release);
+  heroCanvas.addEventListener('pointercancel', release);
+  heroCanvas.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') { velY = -0.12; lastInteract = clock; }
+    if (e.key === 'ArrowRight') { velY = 0.12; lastInteract = clock; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); burst(); }
+  });
+  function burst() {
+    hop = 1; lastInteract = clock;
+    if (hint) hint.classList.add('is-gone');
+    seeds.forEach(s => {
+      const d = s.p.clone().sub(new T.Vector3(0, 2.6, 0)).normalize();
+      s.v.copy(d.multiplyScalar(3 + Math.random() * 4)).add(new T.Vector3(0, 2 + Math.random() * 2, 0));
+    });
+  }
+
+  // puntos de interés que siguen a la botella
+  const hotspots = [...document.querySelectorAll('.hotspot')].map(el => ({
+    el, ang: +el.dataset.ang, y: +el.dataset.y, r: +(el.dataset.r || 1.03)
+  }));
+  let hoverHot = false;
+  const anyOpen = () => hotspots.some(h => h.el.classList.contains('is-open'));
+  hotspots.forEach(h => {
+    const btn = h.el.querySelector('button');
+    h.el.addEventListener('pointerenter', () => { hoverHot = true; });
+    h.el.addEventListener('pointerleave', () => { hoverHot = false; });
+    btn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const open = !h.el.classList.contains('is-open');
+      hotspots.forEach(o => { o.el.classList.remove('is-open'); o.el.querySelector('button').setAttribute('aria-expanded', 'false'); });
+      h.el.classList.toggle('is-open', open); btn.setAttribute('aria-expanded', open);
+      if (open) { lastInteract = clock; velY = 0; }
+    });
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.hotspot')) hotspots.forEach(o => o.el.classList.remove('is-open')); });
+
+  /* ---------- entrada tras la animación inicial ---------- */
+  let entrance = reduce ? 1 : 0, entranceStart = null;
+  const startEntrance = () => { if (entranceStart === null) entranceStart = clock; };
+  if (window.__introDone || reduce) startEntrance(); else window.addEventListener('pv:intro-done', startEntrance);
+  seeds.forEach(s => s.p.set(0, 2.5, 0));
+
+  /* ---------- scroll ---------- */
+  const stage = document.getElementById('scrolly');
+  const bigNum = document.getElementById('scrolly-num');
+  const dots = [...document.querySelectorAll('.scrolly__dots li')];
+  const steps = [...document.querySelectorAll('.step')];
+  const NUMS = ['3', '7', '31'];
+  let shown = -1;
+
+  const visible = new Map();
+  const vis = new IntersectionObserver(es => es.forEach(e => visible.set(e.target, e.isIntersecting)));
+  vis.observe(heroCanvas); vis.observe(scrollCanvas);
+  let mx = 0, my = 0, smx = 0, smy = 0;
+  window.addEventListener('pointermove', e => { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+
+  const m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), v3 = new T.Vector3(), nrm = new T.Vector3(), camDir = new T.Vector3();
+  const centre = new T.Vector3(0, 2.5, 0);
+  let clock = 0, last = performance.now(), lastBg = -1, snapped = false;
+
+  // Copia desenfocada del fondo para usarla en otras secciones (variable CSS --distillery)
+  function snapshot() {
+    snapped = true;
+    try {
+      const w = 960, h = Math.round(960 * bgCanvas.height / bgCanvas.width);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const k = c.getContext('2d'); k.filter = 'blur(5px)'; k.drawImage(bgCanvas, -12, -12, w + 24, h + 24);
+      c.toBlob(b => { if (b) root.style.setProperty('--distillery', `url(${URL.createObjectURL(b)})`); }, 'image/jpeg', 0.82);
+    } catch (e) { /* sin copia: las secciones mantienen su fondo liso */ }
+  }
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.05); last = now; clock += dt;
+    smx += (mx - smx) * 0.05; smy += (my - smy) * 0.05;
+
+    if (visible.get(heroCanvas)) {
+      // fondo: a 30 imágenes por segundo, con un ligero paralaje
+      if (clock - lastBg > 1 / 30 || !snapped) {
+        lastBg = clock;
+        dist.update(clock);
+        const b = bg.base, sy = clamp(window.scrollY / innerHeight, 0, 1);
+        bg.camera.position.set(b.x + (reduce ? 0 : smx * 0.9), b.y - (reduce ? 0 : smy * 0.35) + sy * 1.5, b.z);
+        bg.camera.lookAt(b.tx + smx * 0.3, b.ty + sy * 1.2, -20);
+        bg.renderer.render(bg.scene, bg.camera);
+        if (!snapped && clock > 0.3) snapshot();
+      }
+
+      // entrada: la botella sube girando desde abajo
+      if (entranceStart !== null && entrance < 1) entrance = clamp((clock - entranceStart) / 2.2, 0, 1);
+      const e = easeOut(entrance);
+      if (!dragging) {
+        velY *= (hoverHot || anyOpen()) ? 0.8 : 0.94;
+        const idle = clock - lastInteract > 3 && !hoverHot && !anyOpen();
+        rotY += velY;
+        if (idle) {   // en reposo vuelve suavemente al frente y se balancea
+          const target = Math.round(rotY / (2 * Math.PI)) * 2 * Math.PI + (reduce ? 0.1 : Math.sin(clock * 0.3) * 0.45);
+          rotY += (target - rotY) * Math.min(1, dt * 1.2);
+        }
+        tiltX *= 0.95;
+      }
+      hop = Math.max(0, hop - dt * 1.6);
+      pivot.rotation.y = rotY + (1 - e) * Math.PI * 3 + smx * 0.15;
+      pivot.rotation.x = tiltX + smy * 0.04;
+      pivot.position.y = -6 * (1 - e) + (reduce ? 0 : Math.sin(clock * 1.1) * 0.04) + Math.sin(hop * Math.PI) * 0.35;
+      pivot.scale.setScalar(0.85 + 0.15 * e);
+
+      // semillas
+      for (let i = 0; i < seeds.length; i++) {
+        const s = seeds[i];
+        const home = v3.copy(s.home);
+        home.y += Math.sin(clock * 0.5 + s.phase) * 0.25;
+        const a = clock * 0.06 + s.phase * 0.1;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const hx = home.x * ca - home.z * sa, hz = home.x * sa + home.z * ca;
+        home.x = hx; home.z = hz;
+        if (e < 1) home.lerp(centre, 1 - e);
+        s.v.x += (home.x - s.p.x) * 2.2 * dt; s.v.y += (home.y - s.p.y) * 2.2 * dt; s.v.z += (home.z - s.p.z) * 2.2 * dt;
+        s.v.multiplyScalar(1 - 2.4 * dt);
+        s.p.addScaledVector(s.v, dt);
+        s.spin.x += dt * 0.6; s.spin.y += dt * 0.4;
+        q.setFromEuler(s.spin); sc.setScalar(s.size * (0.2 + 0.8 * e));
+        m4.compose(s.p, q, sc); seedMesh.setMatrixAt(i, m4);
+      }
+      seedMesh.instanceMatrix.needsUpdate = true;
+      hero.renderer.render(hero.scene, hero.camera);
+
+      // posición de los puntos de interés
+      hero.camera.getWorldDirection(camDir);
+      hotspots.forEach(h => {
+        v3.set(Math.sin(h.ang) * h.r, h.y, Math.cos(h.ang) * h.r);
+        nrm.set(Math.sin(h.ang), 0, Math.cos(h.ang));
+        cil.group.localToWorld(v3); nrm.applyQuaternion(pivot.quaternion);
+        const facing = -nrm.dot(camDir);
+        v3.project(hero.camera);
+        h.el.style.transform = `translate(${(v3.x * 0.5 + 0.5) * hero.w}px, ${(-v3.y * 0.5 + 0.5) * hero.h}px)`;
+        const show = facing > 0.35 && e > 0.98;
+        h.el.classList.toggle('is-visible', show);
+        if (!show) h.el.classList.remove('is-open');
+      });
+    }
+
+    if (visible.get(scrollCanvas)) {
+      const r = stage.getBoundingClientRect();
+      const p = clamp(-r.top / (r.height - innerHeight), 0, 1);
+      const s = clamp(p * 3 - 0.5, -0.5, 2.5), k = clamp(Math.round(s), 0, 2), d = s - k;
+      const theta = 2 * Math.PI * k + Math.PI * Math.sign(d) * Math.pow(Math.abs(d) * 2, 2.6);
+      white.group.rotation.y = theta + smx * 0.25;
+      white.group.rotation.x = smy * 0.04;
+      white.group.position.y = reduce ? 0 : Math.sin(clock * 0.9) * 0.04;
+      white.setLabel(k);
+      if (d > 0 && k < 2) white.setLiquid(k, k + 1, smooth(0.25, 0.5, d));
+      else if (d < 0 && k > 0) white.setLiquid(k - 1, k, smooth(-0.5, -0.25, d));
+      else white.setLiquid(k, k, 0);
+      if (k !== shown) {
+        shown = k;
+        bigNum.classList.remove('is-swap'); void bigNum.offsetWidth; bigNum.classList.add('is-swap');
+        bigNum.textContent = NUMS[k];
+        dots.forEach((el, i) => el.classList.toggle('is-on', i === k));
+        steps.forEach((el, i) => el.classList.toggle('is-active', i === k));
+      }
+      wstage.renderer.render(wstage.scene, wstage.camera);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+init().catch(e => { console.warn(e); if (!window.__pv3dReady) ready(false); });
