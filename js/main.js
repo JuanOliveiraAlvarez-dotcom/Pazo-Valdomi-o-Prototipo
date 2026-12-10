@@ -136,6 +136,12 @@
   }));
 
   /* ---------- Apariciones al hacer scroll ---------- */
+  // Trayectoria: sin punto separador al principio de cada línea de nombres
+  const names = $$('.trust__names li');
+  if (names.length) {
+    const mark = () => { let top = null; names.forEach(li => { li.classList.toggle('is-first', li.offsetTop !== top); top = li.offsetTop; }); };
+    mark(); addEventListener('resize', mark); document.fonts?.ready.then(mark);
+  }
   const items = $$('.reveal');
   const countUp = el => {
     const end = +el.dataset.count, start = end > 1000 ? end - 80 : 0, t0 = performance.now(), dur = 1400;
