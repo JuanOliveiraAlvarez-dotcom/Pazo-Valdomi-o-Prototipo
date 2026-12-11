@@ -114,12 +114,16 @@
   </button>
 </header>
 
+<!-- Fondo fijo de toda la web: la nave de alambiques en 3D (la cámara la recorre con el scroll) -->
+<div class="backdrop" aria-hidden="true">
+  <img class="backdrop__img" src="img/fotos/destileria.webp" alt="" loading="lazy">
+  <canvas class="backdrop__canvas" id="distillery"></canvas>
+</div>
 <main id="main">
 
 <!-- ============ HERO ============ -->
-<section class="hero" id="inicio">
+<section class="hero" id="inicio" data-window>
   <img class="hero__bg" src="img/fotos/destileria.webp" alt="" fetchpriority="high">
-  <canvas class="hero__distillery" id="distillery" aria-hidden="true"></canvas>
   <div class="hero__beam" aria-hidden="true"></div>
   <div class="hero__stage">
     <canvas class="hero__canvas" id="bottle-hero" tabindex="0" role="img" aria-label="Botella de Licor Cilantro en 3D. Arrástrala o usa las flechas para girarla; pulsa Intro para soltar las semillas."></canvas>
@@ -197,13 +201,13 @@
   </div>
 </section>
 
-<div class="marquee" aria-hidden="true"><div class="marquee__track">
+<div class="marquee" aria-hidden="true" data-window><div class="marquee__track">
   <span>Destilamos</span><i></i><span>Maceramos</span><i></i><span>Reposamos</span><i></i><span>Desde 1996</span><i></i><span>Goián</span><i></i>
   <span>Destilamos</span><i></i><span>Maceramos</span><i></i><span>Reposamos</span><i></i><span>Desde 1996</span><i></i><span>Goián</span><i></i>
 </div></div>
 
 <!-- ============ LA BOTELLA ============ -->
-<section class="bottle" id="botellas">
+<section class="bottle" id="botellas" data-window>
   <div class="section-head section-head--light">
     <p class="eyebrow">Pazo de Valdomiño · Gama premium</p>
     <h2 class="h2 reveal">Cada botella<br>lleva su <em>número</em>.</h2>
@@ -334,7 +338,17 @@
 </section>
 
 <!-- ============ DESTILERÍA ============ -->
-<section class="distillery" id="destileria">
+<!-- ============ VENTANA A LA DESTILERÍA (recorrido 3D) ============ -->
+<section class="still-window" id="nave" data-window aria-labelledby="nave-title">
+  <div class="still-window__sticky">
+    <p class="eyebrow">Dentro de la destilería</p>
+    <h2 class="still-window__title reveal" id="nave-title">Donde el cobre<br><em>trabaja despacio</em>.</h2>
+    <p class="still-window__text reveal">Maceramos, destilamos y reposamos en casa, en Goián. Tres pasos por el alambique para un aguardiente brillante, cristalino y de tonos plateados.</p>
+    <span class="still-window__hint" aria-hidden="true">Baja para recorrer la nave</span>
+  </div>
+</section>
+
+<section class="distillery" id="destileria" data-window>
   <div class="distillery__intro">
     <div class="distillery__photo reveal">
       <img src="img/fotos/destileria.webp" alt="Alambiques de cobre en la destilería de Goián" loading="lazy" width="852" height="1202">

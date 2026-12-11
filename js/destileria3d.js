@@ -1,8 +1,10 @@
 /*
-  Fondo de la portada: sala de destilación con alambiques de cobre.
-  Alambiques clásicos (horno de ladrillo, caldera, capitel de cebolla, cuello de cisne y serpentín),
-  una columna con mirillas, suelo de baldosa de barro y pared de ladrillo, con la luz cálida del fuego
-  y de las lámparas. Se dibuja en su propio canvas, desenfocado por CSS como si fuera la profundidad de campo.
+  Fondo de toda la web: nave de destilación con alambiques de cobre, en 3D.
+  - Alambiques clásicos (horno de ladrillo con fuego, caldera, capitel de cebolla, cuello de cisne y serpentín)
+    y columnas de rectificación con mirillas iluminadas.
+  - Nave de ladrillo con ventanales en arco, haces de luz con polvo en suspensión, vigas de madera,
+    tuberías de cobre, barricas en durmientes, vapor saliendo de los serpentines y suelo de barro encerado.
+  - La cámara recorre la nave según el scroll (ver escena3d.js: tomas de cámara).
 */
 import * as T from 'three';
 import { rng } from './util3d.js';
@@ -65,10 +67,27 @@ function materials() {
       for (let i = 0; i < 60; i++) { k.fillStyle = `rgba(60,25,10,${r() * 0.15})`; k.fillRect(x * s + r() * s, y * s + r() * s, 6, 6); }
     }
   }, { repeat: [40, 30] });
-  const floor = new T.MeshStandardMaterial({ map: tiles, roughness: 0.42, metalness: 0, envMapIntensity: 0.6 });
-  const fire = new T.MeshBasicMaterial({ color: '#ff7a2a' });
+  const floor = new T.MeshStandardMaterial({ map: tiles, roughness: 0.3, metalness: 0, envMapIntensity: 0.9, color: '#a88a7a' });
+  // boca del horno: brasas y llamas (el color se anima en update)
+  const flames = canvasTex(256, 256, (k, w, h) => {
+    const g = k.createLinearGradient(0, h, 0, 0);
+    g.addColorStop(0, '#fff1c0'); g.addColorStop(0.18, '#ffb347'); g.addColorStop(0.5, '#e2551a'); g.addColorStop(0.85, '#5a1404'); g.addColorStop(1, '#1a0602');
+    k.fillStyle = g; k.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) {           // lenguas de fuego
+      const x = r() * w, hh = h * (0.35 + r() * 0.45), ww = 14 + r() * 26;
+      const f = k.createLinearGradient(0, h, 0, h - hh); f.addColorStop(0, 'rgba(255,230,160,.85)'); f.addColorStop(1, 'rgba(255,120,40,0)');
+      k.fillStyle = f; k.beginPath(); k.moveTo(x - ww, h); k.quadraticCurveTo(x - ww * 0.2, h - hh * 0.6, x, h - hh); k.quadraticCurveTo(x + ww * 0.2, h - hh * 0.6, x + ww, h); k.fill();
+    }
+    for (let i = 0; i < 120; i++) { k.fillStyle = `rgba(255,${180 + r() * 70},${90 + r() * 60},${0.5 + r() * 0.5})`; k.fillRect(r() * w, h - r() * h * 0.22, 3, 3); }
+  });
+  const fire = new T.MeshBasicMaterial({ map: flames, color: '#ffffff' });
   const glow = new T.MeshBasicMaterial({ color: '#ffb05a' });
-  return { copper, copperDark, brass, iron, brickMat, wall, floor, fire, glow };
+  const wood = new T.MeshStandardMaterial({ map: canvasTex(256, 64, (k, w, h) => {
+    k.fillStyle = '#3a2416'; k.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) { k.strokeStyle = `rgba(${r() < 0.5 ? '20,10,5' : '90,60,38'},${0.25 + r() * 0.3})`; k.lineWidth = 1 + r() * 2; const y = r() * h; k.beginPath(); k.moveTo(0, y); k.bezierCurveTo(w * 0.3, y + r() * 6 - 3, w * 0.6, y + r() * 6 - 3, w, y); k.stroke(); }
+  }, { repeat: [4, 1] }), roughness: 0.75, envMapIntensity: 0.3 });
+  const stone = new T.MeshStandardMaterial({ color: '#6e5a4c', roughness: 0.9, envMapIntensity: 0.25 });
+  return { copper, copperDark, brass, iron, brickMat, wall, floor, fire, glow, wood, stone };
 }
 
 function band(m, y, r, tube = 0.05) {
@@ -169,47 +188,183 @@ function warmEnv(renderer) {
   return tex;
 }
 
-export function buildDistillery(renderer) {
+/* ---------- ventanal en arco que deja pasar la luz ---------- */
+function windowTex() {
+  return canvasTex(256, 512, (k, w, h) => {
+    k.fillStyle = '#000'; k.fillRect(0, 0, w, h);
+    const arch = () => { k.beginPath(); k.moveTo(8, h); k.lineTo(8, w / 2); k.arc(w / 2, w / 2, w / 2 - 8, Math.PI, 0); k.lineTo(w - 8, h); k.closePath(); };
+    const g = k.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#fff4dc'); g.addColorStop(0.55, '#ffd9a0'); g.addColorStop(1, '#e89a58');
+    arch(); k.fillStyle = g; k.fill();
+    k.strokeStyle = '#140c07'; k.lineWidth = 9;           // parteluces
+    for (let x = w / 3; x < w - 10; x += w / 3) { k.beginPath(); k.moveTo(x, 16); k.lineTo(x, h); k.stroke(); }
+    for (let y = w / 2 + 40; y < h; y += 62) { k.beginPath(); k.moveTo(0, y); k.lineTo(w, y); k.stroke(); }
+    k.lineWidth = 14; arch(); k.stroke();
+  });
+}
+/* haz de luz volumétrico: cono abierto, aditivo, que se desvanece a lo largo y en los bordes */
+function shaftMaterial(color, strength) {
+  return new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, fog: false,
+    uniforms: { uColor: { value: new T.Color(color) }, uStrength: { value: strength }, uTime: { value: 0 } },
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+      void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uColor; uniform float uStrength; uniform float uTime; varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+      void main() {
+        vec3 V = normalize(cameraPosition - vW);
+        float edge = pow(abs(dot(normalize(vN), V)), 1.6);
+        float along = smoothstep(0.0, 0.12, vUv.y) * pow(vUv.y, 0.7);          // nace en la ventana (v=1) y se apaga abajo
+        float flick = 0.85 + 0.15 * sin(vUv.x * 40.0 + uTime * 0.6) * sin(vUv.x * 17.0 - uTime * 0.4);
+        gl_FragColor = vec4(uColor * uStrength * edge * along * flick, 1.0);
+      }`
+  });
+}
+function softSprite(inner, outer) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const k = c.getContext('2d');
+  const g = k.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, inner); g.addColorStop(1, outer);
+  k.fillStyle = g; k.fillRect(0, 0, 64, 64); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+}
+
+export function buildDistillery(renderer, { quality = 1 } = {}) {
   const env = warmEnv(renderer);
   const scene = new T.Scene();
-  scene.background = new T.Color('#0b0806');
-  scene.fog = new T.Fog('#0b0806', 22, 72);
+  scene.background = new T.Color('#0d0906');
+  scene.fog = new T.Fog('#120c08', 34, 100);
   scene.environment = env;
   const m = materials();
-  const fires = [], lamps = [];
+  const fires = [], lamps = [], R = rng(1996);
 
+  /* nave: suelo, muro del fondo con ventanales, muros laterales con pilastras, vigas */
   const floor = new T.Mesh(new T.PlaneGeometry(160, 120), m.floor); floor.rotation.x = -Math.PI / 2; floor.position.z = -20; scene.add(floor);
-  const wall = new T.Mesh(new T.PlaneGeometry(160, 40), m.wall); wall.position.set(0, 20, -40); scene.add(wall);
+  const wall = new T.Mesh(new T.PlaneGeometry(100, 26), m.wall); wall.position.set(0, 13, -40); scene.add(wall);
+  const sideTex = m.wall.map.clone(); sideTex.repeat.set(12, 4); sideTex.needsUpdate = true;
+  const sideMat = m.wall.clone(); sideMat.map = sideTex;
+  [-40, 40].forEach(x => { const w = new T.Mesh(new T.PlaneGeometry(90, 26), sideMat); w.position.set(x, 13, -5); w.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(w); });
+  const winMat = new T.MeshBasicMaterial({ map: windowTex(), transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false });
+  const shaftMat = shaftMaterial('#ffc985', quality > 0.7 ? 0.2 : 0.16);
+  const winX = [-27, -9, 9, 27];
+  winX.forEach(x => {
+    const win = new T.Mesh(new T.PlaneGeometry(5.2, 10.4), winMat); win.position.set(x, 12.6, -39.85); scene.add(win);
+    const sill = new T.Mesh(new T.BoxGeometry(6.2, 0.4, 0.9), m.stone); sill.position.set(x, 7.2, -39.6); scene.add(sill);
+    // haz de luz desde el ventanal hacia el suelo de la nave
+    const from = V(x, 13.5, -39.5), to = V(x * 0.8 + 3, 0, -19), dir = to.clone().sub(from), L = dir.length();
+    const cone = new T.Mesh(new T.CylinderGeometry(2.3, 5.2, L, 24, 1, true), shaftMat);
+    cone.position.copy(from).addScaledVector(dir, 0.5);
+    cone.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().normalize().negate());
+    cone.renderOrder = 10; scene.add(cone);
+  });
+  // pilastras del muro del fondo
+  [-36, -18, 0, 18, 36].forEach(x => { const p = new T.Mesh(new T.BoxGeometry(1.6, 26, 1.2), m.brickMat); p.position.set(x, 13, -39.4); scene.add(p); });
+  // vigas de madera y cerchas
+  for (let z = -38; z <= 14; z += 8) {
+    const beam = new T.Mesh(new T.BoxGeometry(80, 0.9, 0.7), m.wood); beam.position.set(0, 21, z); scene.add(beam);
+  }
+  [-20, 0, 20].forEach(x => { const b = new T.Mesh(new T.BoxGeometry(0.7, 0.7, 60), m.wood); b.position.set(x, 20.2, -10); scene.add(b); });
 
   const place = (obj, x, z, ry, s = 1) => { obj.position.set(x, 0, z); obj.rotation.y = ry; obj.scale.setScalar(s); scene.add(obj); return obj; };
-  place(alembic(m, fires), -9.5, -16, 0.5);
-  place(alembic(m, fires), 4.5, -23, -0.55);
-  place(alembic(m, fires), -24, -30, 0.75);
+  const stills = [
+    place(alembic(m, fires), -9.5, -16, 0.5),
+    place(alembic(m, fires), 4.5, -23, -0.55),
+    place(alembic(m, fires), -24, -30, 0.75),
+    place(alembic(m, fires), 13, -7, -0.95, 1.12)
+  ];
   place(column(m), 16, -27, -0.3);
   place(column(m), 20.5, -31, -0.2);
-  // barricas apoyadas en la pared
-  const barrelMat = new T.MeshStandardMaterial({ color: '#4a2c19', roughness: 0.8 });
-  const barrel = [[1.0, 0], [1.15, 0.8], [1.2, 1.4], [1.15, 2.0], [1.0, 2.8]];
-  for (let i = 0; i < 6; i++) {
-    const b = new T.Group(); b.position.set(-6 + i * 2.6, 0, -36 + (i % 2) * 0.6);
-    b.add(new T.Mesh(lathe(barrel, 20, 24), barrelMat));
-    [0.3, 0.75, 2.05, 2.5].forEach(y => b.add(band(m.iron, y, rAt(barrel, y) + 0.02, 0.035)));
-    scene.add(b);
-  }
-  [[-9.5, 14, -14], [4.5, 14.5, -21], [15, 15, -25], [-22, 15, -28]].forEach(([x, y, z]) => scene.add(lamp(m, x, y, z, lamps, scene)));
+  place(column(m), 25, -24, -0.45);
 
+  // tubería de cobre por el techo que une los alambiques con las columnas
+  const pipeline = new T.CatmullRomCurve3([V(-30, 15.5, -33), V(-12, 15.8, -20), V(4, 16, -24), V(16, 15.6, -28), V(26, 15.2, -25), V(34, 15, -14)]);
+  scene.add(new T.Mesh(new T.TubeGeometry(pipeline, 160, 0.22, 12), m.copperDark));
+  [-24, -9.5, 4.5].forEach((x, i) => {
+    const z = [-30, -16, -23][i];
+    scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([V(x + 5.5, 6.8, z + 0.6), V(x + 5.6, 11, z + 0.2), V(x + 4.5, 15.6, z - 1.5)]), 30, 0.12, 8), m.copperDark));
+  });
+
+  // barricas en durmientes a lo largo del muro izquierdo y en pie junto al fondo
+  const barrelMat = new T.MeshStandardMaterial({ color: '#4a2c19', roughness: 0.72, envMapIntensity: 0.5 });
+  const barrel = [[1.0, 0], [1.15, 0.8], [1.2, 1.4], [1.15, 2.0], [1.0, 2.8]];
+  // todas las barricas en dos mallas instanciadas (cuerpo y aros): dos llamadas de dibujo en lugar de ciento veinte
+  const casks = [];
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 9; i++)
+    casks.push({ p: V(-32.1 - row * 0.1, 1.25 + row * 2.3, -34 + i * 2.55 + row * 1.27), lying: true });
+  for (let i = 0; i < 6; i++) casks.push({ p: V(-6 + i * 2.6, 0, -36 + (i % 2) * 0.6), lying: false });
+  const hoopY = [0.3, 0.75, 2.05, 2.5];
+  const bodyIM = new T.InstancedMesh(lathe(barrel, 20, 24), barrelMat, casks.length);
+  const hoopIM = new T.InstancedMesh(new T.TorusGeometry(1, 0.035 / 1.1, 6, 40), m.iron, casks.length * hoopY.length);
+  const o = new T.Object3D(), h = new T.Object3D();
+  casks.forEach((c, i) => {
+    o.position.copy(c.p); o.rotation.set(0, 0, c.lying ? Math.PI / 2 : 0); o.scale.setScalar(1); o.updateMatrix(); bodyIM.setMatrixAt(i, o.matrix);
+    hoopY.forEach((y, j) => {
+      const r = rAt(barrel, y) + 0.02;
+      h.position.set(0, y, 0); h.rotation.set(Math.PI / 2, 0, 0); h.scale.set(r, r, 1.1); h.updateMatrix();
+      hoopIM.setMatrixAt(i * hoopY.length + j, o.matrix.clone().multiply(h.matrix));
+    });
+  });
+  scene.add(bodyIM, hoopIM);
+  for (let i = 0; i < 2; i++) { const rack = new T.Mesh(new T.BoxGeometry(0.4, 0.3, 24), m.wood); rack.position.set(-32.1 + i * 2.6 - 1.3, 0.15, -23); scene.add(rack); }
+
+  [[-9.5, 14, -14], [4.5, 14.5, -21], [15, 15, -25], [-22, 15, -28]].forEach(([x, y, z]) => scene.add(lamp(m, x, y, z, lamps, scene)));
   scene.add(new T.HemisphereLight('#ffd2a0', '#1a0d06', 0.35));
-  const key = new T.DirectionalLight('#ffd9b0', 0.8); key.position.set(-10, 20, 10); scene.add(key);
+  const key = new T.DirectionalLight('#ffd9b0', 0.7); key.position.set(-10, 20, 10); scene.add(key);
+  const windowLight = new T.DirectionalLight('#ffcf96', 1.6); windowLight.position.set(4, 18, -45); windowLight.target.position.set(0, 0, -10); scene.add(windowLight, windowLight.target);
+
+  /* polvo en suspensión dentro de los haces de luz */
+  const DUST = Math.round(700 * quality);
+  const dpos = new Float32Array(DUST * 3), dseed = new Float32Array(DUST);
+  for (let i = 0; i < DUST; i++) {
+    const x = winX[i % 4], t = R();
+    dpos[i * 3] = x * (1 - t * 0.2) + 3 * t + (R() - 0.5) * (4 + 6 * t);
+    dpos[i * 3 + 1] = 13.5 * (1 - t) + (R() - 0.5) * 3;
+    dpos[i * 3 + 2] = -39 + 20 * t + (R() - 0.5) * 3;
+    dseed[i] = R() * 100;
+  }
+  const dustGeo = new T.BufferGeometry(); dustGeo.setAttribute('position', new T.BufferAttribute(dpos, 3));
+  const dustBase = dpos.slice();
+  const dust = new T.Points(dustGeo, new T.PointsMaterial({ size: 0.09, map: softSprite('rgba(255,236,200,1)', 'rgba(255,220,170,0)'),
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: '#ffe2b8', opacity: 0.9 }));
+  scene.add(dust);
+
+  /* vapor que sale por arriba de los serpentines */
+  const steamTex = softSprite('rgba(235,225,215,.55)', 'rgba(235,225,215,0)');
+  const puffs = [];
+  scene.updateMatrixWorld(true);
+  stills.forEach((st, si) => {
+    const top = V(5.9, 6.7, 0).applyMatrix4(st.matrixWorld);
+    for (let i = 0; i < Math.round(7 * quality); i++) {
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: steamTex, transparent: true, depthWrite: false, opacity: 0, color: '#f2e6da' }));
+      sp.userData = { origin: top, life: R(), speed: 0.08 + R() * 0.05, drift: (R() - 0.5) * 1.2 };
+      scene.add(sp); puffs.push(sp);
+    }
+  });
 
   const base = fires.map(f => f.intensity);
   return {
     scene,
-    update(t) {   // el fuego parpadea
-      fires.forEach((f, i) => {
+    update(t, dt = 1 / 30) {
+      fires.forEach((f, i) => {   // el fuego parpadea
         const fl = 0.75 + 0.18 * Math.sin(t * 7.1 + i * 2) + 0.1 * Math.sin(t * 13.3 + i) + 0.06 * Math.sin(t * 23 + i * 5);
         f.intensity = base[i] * fl;
       });
-      m.fire.color.setRGB(1, 0.42 + 0.08 * Math.sin(t * 9), 0.12);
+      const fv = 0.85 + 0.15 * Math.sin(t * 9) * Math.sin(t * 5.3);
+      m.fire.color.setRGB(fv * 1.15, fv, fv * 0.9);
+      m.fire.map.offset.x = Math.sin(t * 0.7) * 0.05;
+      shaftMat.uniforms.uTime.value = t;
+      // polvo: deriva lenta y ondulante
+      for (let i = 0; i < DUST; i++) {
+        const s = dseed[i];
+        dpos[i * 3] = dustBase[i * 3] + Math.sin(t * 0.13 + s) * 0.6;
+        dpos[i * 3 + 1] = dustBase[i * 3 + 1] + Math.sin(t * 0.09 + s * 1.7) * 0.5;
+        dpos[i * 3 + 2] = dustBase[i * 3 + 2] + Math.cos(t * 0.11 + s) * 0.6;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+      // vapor: sube, se ensancha y se desvanece
+      puffs.forEach(p => {
+        const u = p.userData; u.life += dt * u.speed; if (u.life > 1) u.life -= 1;
+        const l = u.life;
+        p.position.set(u.origin.x + u.drift * l + Math.sin(t * 0.5 + l * 6) * 0.2, u.origin.y + l * 5.5, u.origin.z + u.drift * 0.4 * l);
+        p.scale.setScalar(0.8 + l * 3.4);
+        p.material.opacity = Math.sin(Math.PI * l) * 0.32;
+      });
     }
   };
 }

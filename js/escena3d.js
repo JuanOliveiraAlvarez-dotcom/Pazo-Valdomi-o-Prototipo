@@ -209,21 +209,53 @@ async function init() {
     } });
     wstage = stageFor(scrollCanvas, { fov: 26, dist: 10, lookY: 2.0, camY: 2.2 });
     bg = { renderer: makeRenderer(bgCanvas, { alpha: false }) };
-    bg.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1) * 0.6);
+    bg.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5) * (innerWidth < 860 ? 0.55 : 0.62));
   } catch (e) { console.warn('3D no disponible', e); ready(false); return; }
 
-  /* ---------- fondo: sala de alambiques ---------- */
-  const dist = buildDistillery(bg.renderer);
+  /* ---------- fondo de toda la web: nave de alambiques ----------
+     La cámara recorre la nave según el scroll. Cada toma está anclada a una sección; entre anclas se interpola
+     con suavidad, y solo se dibuja cuando alguna sección "ventana" (data-window) está en pantalla. */
+  const dist = buildDistillery(bg.renderer, { quality: innerWidth < 860 ? 0.6 : 1 });
   bg.scene = dist.scene;
-  bg.camera = new T.PerspectiveCamera(26, 1, 0.1, 200);
+  bg.camera = new T.PerspectiveCamera(30, 1, 0.1, 200);
+  const SHOT = {
+    hero:   { p: [0, 3.6, 19],      t: [-1, 5, -20] },
+    b1:     { p: [-2, 5.5, 6],      t: [-9.5, 5, -16] },
+    b2:     { p: [2.5, 4.2, -3],    t: [4.5, 4.6, -23] },
+    fire:   { p: [-5.2, 1.9, -8.2], t: [-8.6, 2.1, -14.5] },
+    neck:   { p: [-2.2, 9.6, -6.5], t: [-6.5, 8, -16] },
+    cols1:  { p: [6, 6.2, -9],      t: [18, 5.5, -28] },
+    cols2:  { p: [10.5, 3, -13],    t: [20, 7.5, -30] },
+    cask:   { p: [-19, 4.2, -9],    t: [-33, 2.4, -24] }
+  };
+  const anchors = [];
+  const el = id => document.getElementById(id);
+  const addA = (node, f, shot) => node && anchors.push({ node, f, shot: SHOT[shot] });
+  addA(el('inicio'), 0.5, 'hero');
+  addA(el('botellas'), 0.15, 'b1'); addA(el('botellas'), 0.85, 'b2');
+  addA(el('nave'), 0.2, 'fire'); addA(el('nave'), 0.85, 'neck');
+  addA(el('destileria'), 0.15, 'cols1'); addA(el('destileria'), 0.7, 'cols2');
+  addA(document.querySelector('.footer'), 0.5, 'cask');
+  const camP = new T.Vector3(...SHOT.hero.p), camT = new T.Vector3(...SHOT.hero.t), wantP = new T.Vector3(), wantT = new T.Vector3();
+  const tmpA = new T.Vector3(), tmpB = new T.Vector3();
+  let anchorY = [];
+  const measureAnchors = () => { anchorY = anchors.map(a => { const r = a.node.getBoundingClientRect(); return r.top + scrollY + r.height * a.f; }); };
+  function shotForScroll() {
+    const y = scrollY + innerHeight / 2;
+    let i = 0; while (i < anchorY.length - 1 && y > anchorY[i + 1]) i++;
+    const a = anchors[i], b = anchors[Math.min(i + 1, anchors.length - 1)];
+    const t = b === a ? 0 : smooth(anchorY[i], anchorY[i + 1], y);
+    wantP.copy(tmpA.fromArray(a.shot.p)).lerp(tmpB.fromArray(b.shot.p), t);
+    wantT.copy(tmpA.fromArray(a.shot.t)).lerp(tmpB.fromArray(b.shot.t), t);
+  }
   bg.resize = () => {
     const w = bgCanvas.clientWidth, h = bgCanvas.clientHeight; if (!w || !h) return;
     bg.renderer.setSize(w, h, false); bg.camera.aspect = w / h;
-    const narrow = w / h < 1;
-    bg.camera.fov = narrow ? 52 : 30;
-    bg.base = narrow ? { x: 1, y: 3.2, z: 13, tx: -0.5, ty: -2.5 } : { x: 0, y: 3.6, z: 19, tx: -1, ty: 5 };
+    bg.camera.fov = w / h < 1 ? 54 : 32;
     bg.camera.updateProjectionMatrix();
+    measureAnchors();
   };
+  const windows = [...document.querySelectorAll('[data-window]')];
 
   /* ---------- portada: Cilantro ---------- */
   hero.scene.environment = studio(hero.renderer, '#ffb878');
@@ -251,6 +283,7 @@ async function init() {
 
   [hero, wstage].forEach(s => { s.resize(); new ResizeObserver(s.resize).observe(s.canvas); });
   bg.resize(); new ResizeObserver(bg.resize).observe(bgCanvas);
+  new ResizeObserver(measureAnchors).observe(document.body);
   ready(true);
 
   /* ---------- interacción en la portada ---------- */
@@ -309,7 +342,7 @@ async function init() {
   document.addEventListener('click', e => { if (!e.target.closest('.hotspot')) hotspots.forEach(o => o.el.classList.remove('is-open')); });
 
   /* ---------- entrada tras la animación inicial ---------- */
-  let clock = 0, last = performance.now(), lastBg = -1, snapped = false;
+  let clock = 0, last = performance.now(), lastBg = -1, firstBg = true;
   let entrance = reduce ? 1 : 0, entranceStart = null;
   const startEntrance = () => { if (entranceStart === null) entranceStart = clock; };
   if (window.__introDone || reduce) startEntrance(); else window.addEventListener('pv:intro-done', startEntrance);
@@ -325,40 +358,31 @@ async function init() {
 
   const visible = new Map();
   const vis = new IntersectionObserver(es => es.forEach(e => visible.set(e.target, e.isIntersecting)));
-  vis.observe(heroCanvas); vis.observe(scrollCanvas);
+  vis.observe(heroCanvas); vis.observe(scrollCanvas); windows.forEach(w => vis.observe(w));
   let mx = 0, my = 0, smx = 0, smy = 0;
   window.addEventListener('pointermove', e => { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; }, { passive: true });
 
   const m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), v3 = new T.Vector3(), nrm = new T.Vector3(), camDir = new T.Vector3();
   const centre = new T.Vector3(0, 2.5, 0);
 
-  // Copia desenfocada del fondo para usarla en otras secciones (variable CSS --distillery)
-  function snapshot() {
-    snapped = true;
-    try {
-      const w = 960, h = Math.round(960 * bgCanvas.height / bgCanvas.width);
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const k = c.getContext('2d'); k.filter = 'blur(5px)'; k.drawImage(bgCanvas, -12, -12, w + 24, h + 24);
-      c.toBlob(b => { if (b) root.style.setProperty('--distillery', `url(${URL.createObjectURL(b)})`); }, 'image/jpeg', 0.82);
-    } catch (e) { /* sin copia: las secciones mantienen su fondo liso */ }
-  }
-
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.05); last = now; clock += dt;
     smx += (mx - smx) * 0.05; smy += (my - smy) * 0.05;
 
-    if (visible.get(heroCanvas)) {
-      // fondo: a 30 imágenes por segundo, con un ligero paralaje
-      if (clock - lastBg > 1 / 30 || !snapped) {
-        lastBg = clock;
-        dist.update(clock);
-        const b = bg.base, sy = clamp(window.scrollY / innerHeight, 0, 1);
-        bg.camera.position.set(b.x + (reduce ? 0 : smx * 0.9), b.y - (reduce ? 0 : smy * 0.35) + sy * 1.5, b.z);
-        bg.camera.lookAt(b.tx + smx * 0.3, b.ty + sy * 1.2, -20);
-        bg.renderer.render(bg.scene, bg.camera);
-        if (!snapped && clock > 0.3) snapshot();
-      }
+    // fondo: a 30 imágenes por segundo, solo si se ve por alguna sección ventana
+    if (windows.some(w => visible.get(w)) && (clock - lastBg > 1 / 30 || firstBg)) {
+      const bdt = firstBg ? 1 : clock - lastBg; lastBg = clock;
+      shotForScroll();
+      const k = firstBg || reduce ? 1 : 1 - Math.exp(-bdt * 3.2);
+      firstBg = false;
+      camP.lerp(wantP, k); camT.lerp(wantT, k);
+      if (!reduce) dist.update(clock, bdt);
+      bg.camera.position.set(camP.x + (reduce ? 0 : smx * 0.7), camP.y - (reduce ? 0 : smy * 0.3), camP.z);
+      bg.camera.lookAt(camT.x + (reduce ? 0 : smx * 0.25), camT.y, camT.z);
+      bg.renderer.render(bg.scene, bg.camera);
+    }
 
+    if (visible.get(heroCanvas)) {
       // entrada: la botella sube girando desde abajo
       if (entranceStart !== null && entrance < 1) entrance = clamp((clock - entranceStart) / 2.2, 0, 1);
       const e = easeOut(entrance);

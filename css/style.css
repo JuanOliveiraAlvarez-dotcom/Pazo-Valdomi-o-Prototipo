@@ -141,12 +141,9 @@ button { font: inherit; cursor: pointer; }
    ========================================================= */
 .hero {
   position: relative; min-height: 100svh; display: grid; grid-template-columns: 1.05fr .95fr; align-items: center;
-  background: var(--ink); color: var(--cream); overflow: hidden; isolation: isolate;
+  background: transparent; color: var(--cream); overflow: hidden; isolation: isolate;
 }
 .hero__bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .32; z-index: -4; transform: scale(1.08); filter: blur(3px) saturate(1.1); }
-.hero__distillery { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); z-index: -3; display: block;
-  filter: blur(2.6px) saturate(1.08); opacity: 0; transition: opacity 1.4s var(--ease); }
-.has-webgl .hero__distillery { opacity: 1; }
 .has-webgl .hero__bg { display: none; }
 .hero::after { content: ''; position: absolute; inset: 0; z-index: -1;
   background: linear-gradient(90deg, rgba(11,9,7,.9) 0%, rgba(11,9,7,.72) 32%, rgba(11,9,7,.15) 58%, rgba(11,9,7,0) 75%),
@@ -708,16 +705,6 @@ body::after { content: ''; position: fixed; inset: -50%; z-index: 90; pointer-ev
   animation: grain 1.2s steps(5) infinite; }
 @keyframes grain { 0% { transform: translate(0,0) } 25% { transform: translate(-3%,2%) } 50% { transform: translate(2%,-3%) } 75% { transform: translate(-2%,-1%) } 100% { transform: translate(1%,3%) } }
 
-/* ---------- La destilería de fondo también en "Cada botella lleva su número" ---------- */
-.bottle { position: relative; isolation: isolate; }
-.bottle::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, var(--ink) 0%, rgba(13,18,15,.82) 14%, rgba(13,18,15,.8) 86%, var(--ink) 100%),
-              var(--distillery, none) center / cover fixed; }
-@media (max-width: 860px) {
-  .bottle::before { background: var(--ink); }
-  .scrolly__sticky { background: linear-gradient(rgba(13,18,15,.74), rgba(13,18,15,.86)), var(--distillery, none) center / cover, var(--ink); }
-}
-
 /* ---------- Ajustes móviles ---------- */
 @media (max-width: 600px) {
   .grid { grid-template-columns: 1fr 1fr; gap: 28px 14px; }
@@ -728,3 +715,46 @@ body::after { content: ''; position: fixed; inset: -50%; z-index: 90; pointer-ev
   .seals img, .seal-text { height: 64px; }
   .figure__l { font-size: 13px; }
 }
+
+/* =========================================================
+   Fondo 3D fijo: la nave de alambiques se ve a través de las secciones "ventana"
+   ========================================================= */
+.backdrop { position: fixed; inset: 0; z-index: -1; background: var(--ink); pointer-events: none; overflow: hidden; }
+.backdrop__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.6s var(--ease); }
+.has-webgl .backdrop__canvas { opacity: 1; }
+.backdrop__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .35; filter: blur(3px); transform: scale(1.06); }
+.has-webgl .backdrop__img { display: none; }
+.backdrop::after { content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 120% 90% at 50% 45%, rgba(11,9,7,0) 45%, rgba(11,9,7,.55) 100%); }
+/* las secciones claras tapan el fondo (de lado a lado aunque su contenido tenga ancho máximo) */
+:where(main > section:not([data-window])) { background-color: var(--cream); position: relative; }
+.figures, .contact { box-shadow: 0 0 0 100vmax var(--cream); clip-path: inset(0 -100vmax); }
+/* secciones oscuras: velo translúcido para leer bien el texto */
+.marquee { background: rgba(13, 18, 15, .5); backdrop-filter: none; }
+.bottle { background: linear-gradient(180deg, rgba(13,18,15,.96) 0%, rgba(13,18,15,.62) 12%, rgba(13,18,15,.62) 88%, rgba(13,18,15,.96) 100%); }
+.distillery { background: linear-gradient(180deg, rgba(13,18,15,.35) 0%, rgba(13,18,15,.82) 14%, rgba(13,18,15,.88) 60%, rgba(13,18,15,.96) 100%); }
+@media (max-width: 860px) {
+  .scrolly__sticky { background: linear-gradient(180deg, rgba(13,18,15,.55), rgba(13,18,15,.7)); }
+}
+
+/* Ventana a la destilería: un tramo largo sin fondo en el que la cámara se acerca al fuego y sube al cuello de cisne */
+.still-window { position: relative; height: 230vh; color: var(--cream); }
+.still-window__sticky {
+  position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 0 var(--pad) clamp(56px, 10vh, 120px); max-width: var(--maxw); margin: 0 auto;
+}
+.still-window::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(13,18,15,.9) 0%, rgba(13,18,15,0) 14%, rgba(13,18,15,0) 70%, rgba(13,18,15,.35) 100%),
+              linear-gradient(90deg, rgba(11,9,7,.72) 0%, rgba(11,9,7,.25) 45%, rgba(11,9,7,0) 70%); }
+.still-window .eyebrow { color: var(--mino); position: relative; }
+.still-window__title { position: relative; font-family: var(--serif); font-weight: 400; font-size: clamp(52px, 8.6vw, 132px); line-height: .95; letter-spacing: -.015em; margin: 0 0 22px;
+  text-shadow: 0 6px 40px rgba(0,0,0,.45); }
+.still-window__title em { font-style: italic; color: #f0c79a; }
+.still-window__text { position: relative; max-width: 520px; font-size: 18px; color: #e3ddd2; margin: 0; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
+.still-window__hint { position: relative; margin-top: 34px; font-size: 11px; letter-spacing: .26em; text-transform: uppercase; color: var(--muted-light); display: flex; align-items: center; gap: 14px; }
+.still-window__hint::before { content: ''; width: 46px; height: 1px; background: currentColor; animation: hint 2.4s var(--ease) infinite; transform-origin: left; }
+@keyframes hint { 0% { transform: scaleX(0); } 60% { transform: scaleX(1); } 100% { transform: scaleX(1); opacity: 0; } }
+.no-webgl .still-window { height: auto; }
+.no-webgl .still-window__sticky { position: relative; height: auto; padding-top: 120px; padding-bottom: 120px; }
+@media (max-width: 760px) { .still-window { height: 190vh; } .still-window__text { font-size: 16px; } .still-window__hint { letter-spacing: .18em; font-size: 10px; } }
+@media (prefers-reduced-motion: reduce) { .still-window__hint::before { animation: none; } }
