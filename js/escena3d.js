@@ -6,7 +6,7 @@
      y cambia de etiqueta (AGR 3 → LCR 7 → LCR 31) y de líquido.
 */
 import * as THREE from 'three';
-import { clamp, smooth, easeOut, rng, tracked, texFrom, loadImage, makeRenderer, studio, contactShadow, liquidMaterial, bubbles, causticGlow } from './util3d.js';
+import { clamp, smooth, easeOut, rng, tracked, texFrom, loadImage, makeRenderer, studio, productStudio, contactShadow, liquidMaterial, bubbles, causticGlow } from './util3d.js';
 import { buildCilantro } from './cilantro3d.js';
 import { buildDistillery } from './destileria3d.js';
 
@@ -209,7 +209,10 @@ async function init() {
     } });
     wstage = stageFor(scrollCanvas, { fov: 26, dist: 10, lookY: 2.0, camY: 2.2 });
     bg = { renderer: makeRenderer(bgCanvas, { alpha: false }) };
-    bg.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5) * (innerWidth < 860 ? 0.55 : 0.62));
+    // resolución del fondo: nítida (la del dispositivo, hasta 2×) y se ajusta sola si el equipo no llega a 40 fps
+    bg.maxRatio = Math.min(window.devicePixelRatio || 1, innerWidth < 860 ? 1.75 : 2);
+    bg.ratio = bg.maxRatio;
+    bg.renderer.setPixelRatio(bg.ratio);
   } catch (e) { console.warn('3D no disponible', e); ready(false); return; }
 
   /* ---------- fondo de toda la web: nave de alambiques ----------
@@ -258,7 +261,7 @@ async function init() {
   const windows = [...document.querySelectorAll('[data-window]')];
 
   /* ---------- portada: Cilantro ---------- */
-  hero.scene.environment = studio(hero.renderer, '#ffb878');
+  hero.scene.environment = productStudio(hero.renderer, '#ffb878');
   const [logo, photo] = await Promise.all([loadImage('img/logo-c.svg'), loadImage('img/etiqueta-cilantro.webp')]);
   const cil = buildCilantro(hero.renderer, logo, photo);
   const pivot = new T.Group(); pivot.add(cil.group); rig.add(pivot);
@@ -365,12 +368,28 @@ async function init() {
   const m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), v3 = new T.Vector3(), nrm = new T.Vector3(), camDir = new T.Vector3();
   const centre = new T.Vector3(0, 2.5, 0);
 
+  // control de calidad: mide el ritmo real de la página y baja o sube la resolución del fondo
+  let perfT = 0, perfN = 0, perfCalm = 0;
+  function tunePerf(rawDt, bgOn) {
+    if (!bgOn || document.hidden || rawDt > 0.25) return;
+    perfT += rawDt; perfN++;
+    if (perfT < 1.2) return;
+    const avg = perfT / perfN; perfT = 0; perfN = 0;
+    let r = bg.ratio;
+    if (avg > 0.026) { r = Math.max(0.6, r * 0.82); perfCalm = 0; }
+    else if (avg < 0.019 && ++perfCalm >= 4) { r = Math.min(bg.maxRatio, r * 1.12); perfCalm = 0; }
+    if (Math.abs(r - bg.ratio) > 0.01) { bg.ratio = r; bg.renderer.setPixelRatio(r); bg.resize(); }
+  }
+
   function frame(now) {
-    const dt = Math.min((now - last) / 1000, 0.05); last = now; clock += dt;
+    const raw = (now - last) / 1000;
+    const dt = Math.min(raw, 0.05); last = now; clock += dt;
     smx += (mx - smx) * 0.05; smy += (my - smy) * 0.05;
 
     // fondo: a 30 imágenes por segundo, solo si se ve por alguna sección ventana
-    if (windows.some(w => visible.get(w)) && (clock - lastBg > 1 / 30 || firstBg)) {
+    const bgOn = windows.some(w => visible.get(w));
+    tunePerf(raw, bgOn);
+    if (bgOn && (clock - lastBg > 1 / 30 || firstBg)) {
       const bdt = firstBg ? 1 : clock - lastBg; lastBg = clock;
       shotForScroll();
       const k = firstBg || reduce ? 1 : 1 - Math.exp(-bdt * 3.2);

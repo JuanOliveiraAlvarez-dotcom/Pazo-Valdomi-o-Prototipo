@@ -67,6 +67,41 @@ export function studio(renderer, warm = '#ffd9a8') {
   return tex;
 }
 
+// Estudio de foto de producto: fondo oscuro y pocas fuentes grandes de bordes suaves
+// (softbox lateral, recorte de contra, cenital y rebote del suelo). Da reflejos anchos y limpios en el vidrio,
+// como en la fotografía real, en lugar de muchas rayas finas.
+export function productStudio(renderer, warm = '#ffb878') {
+  const sc = new T.Scene();
+  const sky = new T.SphereGeometry(20, 32, 16), col = [], c = new T.Color(), top = new T.Color('#2a1d14'), bot = new T.Color('#050302');
+  const p = sky.attributes.position;
+  for (let i = 0; i < p.count; i++) { const t = (p.getY(i) / 20 + 1) / 2; c.copy(bot).lerp(top, Math.pow(t, 1.6)); col.push(c.r, c.g, c.b); }
+  sky.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  sc.add(new T.Mesh(sky, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
+  const soft = (() => {   // degradado de softbox: centro pleno, bordes que se apagan
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const k = cv.getContext('2d');
+    const gx = k.createLinearGradient(0, 0, 64, 0); gx.addColorStop(0, 'rgba(255,255,255,0)'); gx.addColorStop(0.3, '#fff'); gx.addColorStop(0.7, '#fff'); gx.addColorStop(1, 'rgba(255,255,255,0)');
+    k.fillStyle = gx; k.fillRect(0, 0, 64, 256);
+    k.globalCompositeOperation = 'destination-in';
+    const gy = k.createLinearGradient(0, 0, 0, 256); gy.addColorStop(0, 'rgba(0,0,0,0)'); gy.addColorStop(0.15, '#000'); gy.addColorStop(0.85, '#000'); gy.addColorStop(1, 'rgba(0,0,0,0)');
+    k.fillStyle = gy; k.fillRect(0, 0, 64, 256);
+    return new T.CanvasTexture(cv);
+  })();
+  const box = (w, h, color, k, x, y, z) => {
+    const mat = new T.MeshBasicMaterial({ color, map: soft, transparent: true, side: T.DoubleSide, depthWrite: false }); mat.color.multiplyScalar(k);
+    const m = new T.Mesh(new T.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.lookAt(0, y * 0.6, 0); sc.add(m);
+  };
+  box(4.2, 11, '#fff4e6', 2.0, -6.5, 3.5, 3.5);   // softbox principal, a la izquierda
+  box(0.9, 12, '#ffffff', 4.5, -2.2, 3.5, 7.5);   // tira estrecha casi frontal: el brillo fino del vidrio
+  box(1.1, 12, warm, 5.5, 6.2, 3.5, -2.5);        // contra cálida a la derecha
+  box(1.0, 12, warm, 2.5, -5, 3.5, -5);           // contra suave a la izquierda
+  box(6, 3, '#fff2e0', 2.2, 0, 12, 1);            // cenital: hombro y tapón
+  box(9, 2.5, '#7a4a28', 0.8, 0, -3, 5);          // rebote cálido del suelo
+  const pm = new T.PMREMGenerator(renderer);
+  const tex = pm.fromScene(sc, 0.02).texture;
+  pm.dispose();
+  return tex;
+}
+
 export function contactShadow(size, opacity) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const k = c.getContext('2d');
@@ -84,13 +119,13 @@ export function contactShadow(size, opacity) {
    - el centro (camino largo a través del líquido, iluminado por detrás) brilla con el color "core";
    - los bordes se oscurecen hacia "edge" y tienen un filo de luz de contra ("rim");
    - franjas de cáusticas que se mueven despacio y un leve degradado vertical. */
-export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0.97, y0 = 0, y1 = 1, caustic = 0.22, lift = 0.35 } = {}) {
+export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0.97, y0 = 0, y1 = 1, caustic = 0.22, lift = 0.35, facets = 0, facetVar = 0, topGlow = 0 } = {}) {
   return new T.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false,
     uniforms: {
       uCore: { value: new T.Color(core) }, uEdge: { value: new T.Color(edge) }, uRim: { value: new T.Color(rim) },
       uAlphaCore: { value: alphaCore }, uAlphaEdge: { value: alphaEdge },
-      uY0: { value: y0 }, uY1: { value: y1 }, uTime: { value: 0 }, uCaustic: { value: caustic }, uLift: { value: lift },
+      uY0: { value: y0 }, uY1: { value: y1 }, uTime: { value: 0 }, uCaustic: { value: caustic }, uLift: { value: lift }, uFacets: { value: facets }, uFacetVar: { value: facetVar }, uTopGlow: { value: topGlow },
       uLight: { value: new T.Vector3(-0.6, 0.5, 0.6).normalize() }
     },
     vertexShader: /* glsl */`
@@ -102,7 +137,7 @@ export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCore, uEdge, uRim, uLight; uniform float uAlphaCore, uAlphaEdge, uY0, uY1, uTime, uCaustic, uLift;
+      uniform vec3 uCore, uEdge, uRim, uLight; uniform float uAlphaCore, uAlphaEdge, uY0, uY1, uTime, uCaustic, uLift, uFacets, uFacetVar, uTopGlow;
       varying vec3 vN; varying vec3 vW; varying float vY; varying vec3 vL;
       void main() {
         vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vW);
@@ -114,12 +149,31 @@ export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0
         col *= mix(1.0 - uLift, 1.0 + uLift * 0.6, h);                 // más luz arriba
         float side = dot(N, uLight) * 0.5 + 0.5;
         col *= mix(0.82, 1.12, side);
-        // cáusticas: franjas finas que ondulan con el tiempo, en coordenadas del objeto
         float a = atan(vL.x, vL.z);
+        // vidrio facetado: cada cara refracta una zona distinta de lo que hay detrás,
+        // así que cada una tiene su propio tono y su propio degradado vertical, con aristas marcadas
+        if (uFacets > 0.5) {
+          float fa = 6.2831853 / uFacets;
+          float fi = floor(a / fa + 0.5);
+          float loc = (a - fi * fa) / (fa * 0.5);
+          float h1 = fract(sin(fi * 12.9898 + 3.1) * 43758.5453);
+          float h2 = fract(sin(fi * 78.233 + 1.7) * 24634.6345);
+          float h3 = fract(sin(fi * 39.425 + 5.3) * 15731.743);
+          float shade = mix(0.18, 4.2, h1 * h1 * h1) * mix(1.0, mix(0.5, 1.6, h2), h);
+          shade *= 1.0 + 0.3 * sin(loc * 2.6 + h2 * 6.2831853);
+          // frontera irregular entre zona clara y oscura dentro de cada cara (lo que se ve detrás, refractado)
+          float drip = smoothstep(-0.12, 0.12, h - mix(0.15, 0.75, h3) + 0.07 * sin(loc * 5.0 + h1 * 9.0));
+          shade *= mix(mix(0.35, 2.0, h2), 1.0, drip);
+          col *= mix(1.0, shade, uFacetVar);
+          col *= 1.0 - smoothstep(0.8, 1.0, abs(loc)) * 0.5 * uFacetVar;
+        }
+        // cáusticas: franjas finas que ondulan con el tiempo, en coordenadas del objeto
         float c1 = sin(a * 7.0 + vY * 2.4 + uTime * 0.55 + sin(vY * 5.0 - uTime * 0.7) * 1.3);
         float c2 = sin(a * 11.0 - vY * 3.1 - uTime * 0.4 + sin(a * 3.0 + uTime * 0.3) * 1.1);
         float caus = pow(max(c1 * c2, 0.0), 3.0);
         col += uCore * caus * uCaustic * (0.4 + core);
+        // franja encendida justo bajo la superficie: la luz de arriba atraviesa el licor por el hombro
+        col += uCore * uTopGlow * smoothstep(0.86, 0.97, h) * (1.0 - smoothstep(0.985, 1.0, h)) * (0.4 + core);
         // filo de luz de contra en los bordes
         float rim = pow(1.0 - ndv, 3.0);
         col += uRim * rim;

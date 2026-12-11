@@ -10,10 +10,11 @@ import * as T from 'three';
 import { rng } from './util3d.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
+let ANISO = 8;
 function canvasTex(w, h, draw, { color = true, repeat = [1, 1] } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...repeat);
-  t.colorSpace = color ? T.SRGBColorSpace : T.NoColorSpace; return t;
+  t.colorSpace = color ? T.SRGBColorSpace : T.NoColorSpace; t.anisotropy = ANISO; return t;
 }
 const lathe = (pts, n = 60, seg = 64) => new T.LatheGeometry(new T.SplineCurve(pts.map(([r, y]) => new T.Vector2(r, y))).getPoints(n), seg);
 const rAt = (pts, y) => { for (let i = 1; i < pts.length; i++) if (pts[i][1] >= y) { const [r0, y0] = pts[i - 1], [r1, y1] = pts[i]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0 || 1); } return pts[pts.length - 1][0]; };
@@ -231,6 +232,7 @@ export function buildDistillery(renderer, { quality = 1 } = {}) {
   scene.background = new T.Color('#0d0906');
   scene.fog = new T.Fog('#120c08', 34, 100);
   scene.environment = env;
+  ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const m = materials();
   const fires = [], lamps = [], R = rng(1996);
 

@@ -270,6 +270,45 @@ function backLabel(renderer) {
   k.font = capFont(k, 600, SANS, 0.018 * H);
   tracked(k, 'ELABORADO E EMBOTELLADO POR PAZO DE VALDOMIÑO S.A.', x0, 0.86 * H, 2, 'left');
   tracked(k, 'RÚA CENTINELA 1 · 36750 GOIÁN · TOMIÑO · PONTEVEDRA', x0, 0.91 * H, 2, 'left');
+  // mitad derecha (el otro extremo de la etiqueta): datos de consumo, código de barras y pictogramas
+  {
+    const xa = W / 2 + chord * U * 0.4 + 0.14 * U, xb = W - 0.12 * U, cw = xb - xa;
+    k.strokeStyle = INK; k.lineWidth = 3; k.strokeRect(xa, 0.07 * H, cw, 0.86 * H);
+    k.lineWidth = 1.5; k.strokeRect(xa + 10, 0.07 * H + 10, cw - 20, 0.86 * H - 20);
+    k.fillStyle = INK; k.textAlign = 'left';
+    k.font = capFont(k, 700, SANS, 0.03 * H);
+    tracked(k, 'LICOR DE HERBAS', xa + 0.06 * U, 0.17 * H, 4, 'left');
+    k.font = capFont(k, 600, SANS, 0.018 * H);
+    tracked(k, 'PRODUCTO DE GALICIA · ESPAÑA', xa + 0.06 * U, 0.215 * H, 3, 'left');
+    k.strokeStyle = 'rgba(46,43,39,.6)'; k.lineWidth = 1.2;
+    k.beginPath(); k.moveTo(xa + 0.06 * U, 0.25 * H); k.lineTo(xb - 0.06 * U, 0.25 * H); k.stroke();
+    k.font = `italic 400 ${Math.round(0.04 * H)}px "Cormorant Garamond", serif`;
+    ['Serve frío, só ou con xeo.', 'Consérvese nun lugar fresco', 'e protexido da luz.'].forEach((t, i) => k.fillText(t, xa + 0.06 * U, (0.32 + i * 0.055) * H));
+    // código de barras decorativo
+    const bx = xa + 0.06 * U, by = 0.52 * H, bw = Math.min(cw * 0.55, 0.9 * U), bh = 0.24 * H;
+    k.fillStyle = '#f3efe6'; k.fillRect(bx - 8, by - 8, bw + 16, bh + 16);
+    k.fillStyle = '#1d1b18'; let x = bx;
+    while (x < bx + bw) { const w = [2, 3, 5, 7][Math.floor(rnd() * 4)]; if (rnd() > 0.45) k.fillRect(x, by, w, bh * (x < bx + 8 || x > bx + bw - 12 ? 1.06 : 1)); x += w + [2, 3, 4][Math.floor(rnd() * 3)]; }
+    // pictogramas: no beber embarazada y punto de reciclaje
+    const icon = (cx, cy, r, draw) => { k.save(); k.translate(cx, cy); k.strokeStyle = INK; k.fillStyle = INK; k.lineWidth = r * 0.12; draw(r); k.restore(); };
+    const ix = bx + bw + 0.16 * U, iy = by + bh * 0.3, ir = 0.06 * H;
+    icon(ix, iy, ir, r => {
+      k.beginPath(); k.arc(0, 0, r, 0, Math.PI * 2); k.stroke();
+      k.beginPath(); k.arc(0.05 * r, -0.52 * r, 0.16 * r, 0, Math.PI * 2); k.fill();
+      k.beginPath(); k.moveTo(-0.05 * r, -0.3 * r); k.quadraticCurveTo(0.5 * r, 0.05 * r, 0.05 * r, 0.35 * r); k.lineTo(0.05 * r, 0.75 * r); k.lineTo(-0.2 * r, 0.75 * r); k.lineTo(-0.2 * r, -0.2 * r); k.closePath(); k.fill();
+      k.beginPath(); k.moveTo(-0.72 * r, -0.72 * r); k.lineTo(0.72 * r, 0.72 * r); k.stroke();
+    });
+    icon(ix, iy + ir * 2.8, ir, r => {
+      k.beginPath(); k.arc(0, 0, r, 0, Math.PI * 2); k.stroke();
+      k.lineWidth = r * 0.22;
+      k.beginPath(); k.arc(0, 0, r * 0.52, Math.PI * 0.6, Math.PI * 1.9); k.stroke();
+      k.beginPath(); k.arc(0, 0, r * 0.52, Math.PI * 1.6, Math.PI * 2.9, false); k.stroke();
+    });
+    k.font = capFont(k, 600, COND, 0.05 * H, '7'); k.fillStyle = INK;
+    k.fillText('70 cl', bx, 0.88 * H);
+    k.font = capFont(k, 600, SANS, 0.016 * H);
+    tracked(k, 'LOTE L-1877', bx + 0.42 * U, 0.875 * H, 3, 'left');
+  }
   wear(k, W, H, rnd, 500);
   // hueco donde se juntan los extremos de la etiqueta
   const gap = chord * U * 0.8;
@@ -320,22 +359,22 @@ export function buildCilantro(renderer, logo, photo) {
   // El vidrio son dos capas: un cuerpo ámbar oscuro semitransparente y una capa aditiva que solo suma
   // los reflejos (así los brillos quedan limpios y el vidrio no se vuelve lechoso)
   const shellGeo = facetedShell(shellRings, { bottomY: 0.03 });
-  const tint = new T.MeshPhysicalMaterial({ color: '#2e1205', roughness: 0.06, transparent: true, opacity: 0.6,
-    envMapIntensity: 0.5, depthWrite: false });
+  const tint = new T.MeshPhysicalMaterial({ color: '#0e0500', roughness: 0.08, transparent: true, opacity: 0.38,
+    envMapIntensity: 0.2, depthWrite: false });
   const shine = () => new T.MeshPhysicalMaterial({ color: '#000000', roughness: 0.025, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02,
-    envMapIntensity: 3.2, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
+    envMapIntensity: 1.0, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
   const glass = new T.Mesh(shellGeo, tint); glass.renderOrder = 3; g.add(glass);
   const glassShine = new T.Mesh(shellGeo, shine()); glassShine.renderOrder = 5; g.add(glassShine);
 
   // líquido tostado: centro ámbar encendido por la luz de contra, bordes casi negros, más luz arriba
   const liqRings = [[0.09, 0.9, 1], [0.13, 0.958, 1], [2.0, 0.958, 1], [3.84, 0.958, 1], [3.9, 0.94, 0.9], [3.925, 0.925, 0.8]];
-  const liqMat = liquidMaterial({ core: '#8a3410', edge: '#0d0200', rim: '#9a3c14', alphaCore: 0.96, alphaEdge: 0.995,
-    y0: 0.09, y1: 3.925, caustic: 0.45, lift: 0.5 });
+  const liqMat = liquidMaterial({ core: '#4e1606', edge: '#050100', rim: '#5e220b', alphaCore: 0.965, alphaEdge: 0.995,
+    y0: 0.09, y1: 3.925, caustic: 0.3, lift: 0.5, facets: N, facetVar: 1, topGlow: 2.2 });
   const liquid = new T.Mesh(facetedShell(liqRings, { concave: 0.012, bottomY: 0.09, topY: 3.925 }), liqMat);
   liquid.renderOrder = 1; g.add(liquid);
 
   // cuello, anillo y cuello alto (vidrio ámbar vacío)
-  const neckMat = new T.MeshPhysicalMaterial({ color: '#2a0f04', roughness: 0.05, transparent: true, opacity: 0.86,
+  const neckMat = new T.MeshPhysicalMaterial({ color: '#3a1606', roughness: 0.05, transparent: true, opacity: 0.8,
     envMapIntensity: 0.5, depthWrite: false });
   const neckGeo = smoothLathe([
     [0.336, 4.25], [0.328, 4.3], [0.326, 4.4], [0.33, 4.48], [0.37, 4.505], [0.43, 4.525], [0.472, 4.555], [0.487, 4.59],
@@ -347,7 +386,7 @@ export function buildCilantro(renderer, logo, photo) {
   // tapón
   const { geo: capGeo, bump } = capGeometryAndBump(renderer);
   g.add(new T.Mesh(capGeo, new T.MeshPhysicalMaterial({
-    color: '#dcb683', metalness: 1, roughness: 0.38, bumpMap: bump, bumpScale: 1.5, clearcoat: 0.35, clearcoatRoughness: 0.25, envMapIntensity: 1.25
+    color: '#c9a066', metalness: 1, roughness: 0.42, bumpMap: bump, bumpScale: 1.2, clearcoat: 0.2, clearcoatRoughness: 0.35, envMapIntensity: 1.1
   })));
 
   // etiqueta: parte frontal (11 caras) y trasera (9 caras), siguiendo las caras del vidrio
