@@ -6,7 +6,7 @@
   - Etiqueta de papel que rodea casi toda la botella (ver cilantroLabel).
 */
 import * as T from 'three';
-import { rng, tracked, fitText, capFont, texFrom, liquidMaterial } from './util3d.js';
+import { rng, tracked, fitText, capFont, texFrom, liquidMaterial, surfaceUniforms, SURF_GLSL, ADD_LIGHT } from './util3d.js';
 
 export const N = 20;                       // caras del cuerpo
 const FA = Math.PI * 2 / N;                // ángulo de cada cara
@@ -361,23 +361,162 @@ export function buildCilantro(renderer, logo, photo, wrap) {
   // los reflejos (así los brillos quedan limpios y el vidrio no se vuelve lechoso)
   const shellGeo = facetedShell(shellRings, { bottomY: 0.03 });
   // vidrio verdoso casi incoloro: el ámbar lo pone el licor
-  const tint = new T.MeshPhysicalMaterial({ color: '#0d1610', roughness: 0.08, transparent: true, opacity: 0.3,
+  const tint = new T.MeshPhysicalMaterial({ color: '#1b2e22', roughness: 0.08, transparent: true, opacity: 0.36,
     envMapIntensity: 0.25, depthWrite: false });
   const shine = () => new T.MeshPhysicalMaterial({ color: '#000000', roughness: 0.025, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02,
-    envMapIntensity: 0.8, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
+    envMapIntensity: 0.8, transparent: true, ...ADD_LIGHT, depthWrite: false });
   const glass = new T.Mesh(shellGeo, tint); glass.renderOrder = 3; g.add(glass);
   const glassShine = new T.Mesh(shellGeo, shine()); glassShine.renderOrder = 5; g.add(glassShine);
 
-  // líquido tostado: centro ámbar encendido por la luz de contra, bordes casi negros, más luz arriba
-  // licor tostado y transparente (como en las fotos del producto): caras rojizas, alguna encendida en naranja
+  // LICOR: un volumen que se ve por dentro.
+  //  - pared trasera (caras interiores) encendida por la luz de contra, vista a través de la delantera, más fina;
+  //  - superficie libre con menisco, que se inclina, hace remolino y ondula al mover la botella;
+  //  - cámara de aire en el hombro: por encima del nivel solo queda vidrio.
   const LB = 0.24;
-  const LT = 4.12;                            // el licor llega hasta arriba del hombro, casi al cuello
+  const LEVEL = 3.86;                         // nivel en reposo, donde el cuerpo empieza a cerrar hacia el hombro
+  const LT = 4.12;
   const liqRings = [[LB, 0.93, 1], [LB + 0.04, 0.958, 1], [2.0, 0.958, 1], [3.84, 0.958, 1], [3.88, 0.95, 0.95], [3.915, 0.935, 0.8],
     [3.945, 0.908, 0.55], [3.975, 0.866, 0.3], [4.01, 0.8, 0.12], [4.07, 0.684, 0], [LT, 0.565, 0]];
-  const liqMat = liquidMaterial({ core: '#9a3a14', edge: '#1a0702', rim: '#9a4a1c', alphaCore: 0.93, alphaEdge: 0.99,
-    y0: LB, y1: LT, caustic: 0.3, lift: 0.3, facets: N, facetVar: 1, topGlow: 1.2, hi: '#f29a50' });
-  const liquid = new T.Mesh(facetedShell(liqRings, { concave: 0.012, bottomY: LB, topY: LT }), liqMat);
-  liquid.renderOrder = 1; g.add(liquid);
+  const surf = surfaceUniforms(LEVEL);
+  const liqGeo = facetedShell(liqRings, { concave: 0.012, bottomY: LB });
+  const liqBack = liquidMaterial({ core: '#ab3e17', edge: '#3a0f04', rim: '#000000', alphaCore: 0.97, alphaEdge: 0.97,
+    y0: LB, y1: LEVEL, caustic: 0.55, lift: 0.45, facets: N, facetVar: 0.75, topGlow: 0.9, hi: '#ff9a4a', surface: surf, side: T.BackSide });
+  const liqMat = liquidMaterial({ core: '#6a220b', edge: '#140401', rim: '#9a4a1c', alphaCore: 0.5, alphaEdge: 0.96,
+    y0: LB, y1: LEVEL, caustic: 0.25, lift: 0.3, facets: N, facetVar: 0.8, topGlow: 1.1, hi: '#e0783a', surface: surf });
+  const back = new T.Mesh(liqGeo, liqBack); back.renderOrder = 0.8; g.add(back);
+  const liquid = new T.Mesh(liqGeo, liqMat); liquid.renderOrder = 1; g.add(liquid);
+
+  // superficie: disco facetado (anillos radiales); el vértice se coloca en la altura de la superficie
+  // y su radio se ajusta al perfil del vidrio a esa altura
+  const surfGeo = (() => {
+    const R = 14, M = N * 8, pos = [], idx = [];
+    pos.push(0, 0, 0);
+    for (let i = 1; i <= R; i++) for (let j = 0; j <= M; j++) pos.push(i / R, 0, j / M * Math.PI * 2);
+    for (let j = 0; j < M; j++) idx.push(0, 1 + j, 2 + j);
+    for (let i = 1; i < R; i++) for (let j = 0; j < M; j++) {
+      const a = 1 + (i - 1) * (M + 1) + j, b = a + M + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); gg.setIndex(idx);
+    gg.boundingSphere = new T.Sphere(new T.Vector3(0, LEVEL, 0), 1.2);
+    return gg;
+  })();
+  const surfMat = new T.ShaderMaterial({
+    transparent: true, depthWrite: false, toneMapped: false, side: T.DoubleSide,
+    uniforms: { ...surf, uDeep: { value: new T.Color('#5a1c08') }, uGlow: { value: new T.Color('#ff9446') }, uSky: { value: new T.Color('#ffe2bf') } },
+    vertexShader: /* glsl */`
+      ${SURF_GLSL}
+      uniform float uTime;
+      varying vec3 vW; varying float vU; varying vec3 vUp;
+      const float FA = ${(FA).toFixed(8)};
+      float facetR(float phi) {
+        float l = phi - floor(phi / FA + 0.5) * FA;
+        float t = l / (FA * 0.5);
+        return cos(FA * 0.5) / cos(l) - 0.012 * (1.0 - t * t);
+      }
+      // perfil del líquido (escala y peso del facetado) según la altura, como liqRings
+      vec2 prof(float y) {
+        if (y < 3.84) return vec2(0.958, 1.0);
+        if (y < 3.88) return mix(vec2(0.958, 1.0), vec2(0.95, 0.95), (y - 3.84) / 0.04);
+        if (y < 3.915) return mix(vec2(0.95, 0.95), vec2(0.935, 0.8), (y - 3.88) / 0.035);
+        if (y < 3.945) return mix(vec2(0.935, 0.8), vec2(0.908, 0.55), (y - 3.915) / 0.03);
+        if (y < 3.975) return mix(vec2(0.908, 0.55), vec2(0.866, 0.3), (y - 3.945) / 0.03);
+        if (y < 4.01) return mix(vec2(0.866, 0.3), vec2(0.8, 0.12), (y - 3.975) / 0.035);
+        return mix(vec2(0.8, 0.12), vec2(0.684, 0.0), clamp((y - 4.01) / 0.06, 0.0, 1.0));
+      }
+      void main() {
+        float u = position.x, phi = position.z + ${(Math.PI + FA / 2).toFixed(8)};
+        vec2 dir = vec2(sin(phi), cos(phi));
+        float rf = facetR(phi);
+        vec2 p0 = dir * u * 0.958 * rf;
+        float y = surfH(p0, uTime);
+        y = surfH(dir * u * prof(y).x * rf, uTime);
+        vec2 pr = prof(y);
+        float r = pr.x * (pr.y * rf + (1.0 - pr.y) * 0.985) * u * 0.996;
+        vec3 p = vec3(dir.x * r, y, dir.y * r);
+        vU = u; vUp = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
+        vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uDeep, uGlow, uSky;
+      varying vec3 vW; varying float vU; varying vec3 vUp;
+      void main() {
+        vec3 N = normalize(cross(dFdx(vW), dFdy(vW)));
+        vec3 V = normalize(cameraPosition - vW);
+        if (dot(N, V) < 0.0) N = -N;
+        float ndv = clamp(dot(N, V), 0.0, 1.0);
+        float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+        // ¿la cámara mira la superficie desde abajo (a través del licor)? entonces es un espejo: reflexión total
+        vec3 up = normalize(vUp);
+        float below = 1.0 - step(0.0, dot(cameraPosition - vW, up));
+        vec3 fromAbove = mix(uDeep, uSky, fres * 0.9);
+        vec3 fromBelow = mix(uGlow * 1.25, uSky, 0.25);
+        vec3 col = mix(fromAbove, fromBelow, below);
+        float men = smoothstep(0.86, 1.0, vU);                 // menisco: el licor sube por el vidrio y brilla
+        col += uSky * men * 0.55;
+        float a = mix(mix(0.72, 0.95, fres), 0.9, below) + men * 0.1;
+        gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const surface = new T.Mesh(surfGeo, surfMat); surface.renderOrder = 0.9; surface.frustumCulled = false; g.add(surface);
+
+  // burbujas: aparecen al agitar o tocar la botella y suben hasta la superficie
+  const BUB = 70, bubR = rng(11), bubs = [];
+  const bubMesh = new T.InstancedMesh(new T.SphereGeometry(1, 10, 8), new T.MeshPhysicalMaterial({ color: '#000000', roughness: 0.02,
+    clearcoat: 1, envMapIntensity: 2.2, transparent: true, ...ADD_LIGHT, depthWrite: false }), BUB);
+  bubMesh.renderOrder = 0.95; bubMesh.frustumCulled = false; g.add(bubMesh);
+  for (let i = 0; i < BUB; i++) bubs.push({ a: bubR() * Math.PI * 2, r: Math.sqrt(bubR()) * 0.82, y: 0, v: 0, s: 0, life: 0, w: bubR() * 6 });
+  const bm = new T.Matrix4(), bq = new T.Quaternion(), bs = new T.Vector3(), bp = new T.Vector3();
+  const zero = new T.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < BUB; i++) bubMesh.setMatrixAt(i, zero);
+  let fizz = 0;
+  const spawn = n => {
+    for (const b of bubs) {
+      if (n <= 0) break; if (b.life > 0) continue;
+      b.a = bubR() * Math.PI * 2; b.r = Math.sqrt(bubR()) * 0.8; b.y = LB + 0.1 + bubR() * 0.9;
+      b.v = 0.35 + bubR() * 0.6; b.s = 0.008 + bubR() * 0.02; b.life = 1; n--;
+    }
+  };
+
+  // vaivén del licor: muelle amortiguado hacia la inclinación que mantiene la superficie horizontal
+  const sl = { x: 0, z: 0, vx: 0, vz: 0, vortex: 0, amp: 0, lastSpin: 0 };
+  function slosh(t, dt, { rx = 0, ry = 0, spin = 0, hop = 0 } = {}) {
+    dt = Math.min(dt, 1 / 20);
+    const k = Math.tan(rx);                                     // la superficie sigue horizontal aunque la botella se incline
+    const tx = -k * Math.sin(ry), tz = k * Math.cos(ry);
+    const w = 7.5, z = 0.11;
+    sl.vx += ((tx - sl.x) * w * w - 2 * z * w * sl.vx) * dt; sl.vz += ((tz - sl.z) * w * w - 2 * z * w * sl.vz) * dt;
+    sl.x += sl.vx * dt; sl.z += sl.vz * dt;
+    const m = Math.hypot(sl.x, sl.z), lim = 0.14;
+    const cx = m > lim ? sl.x * lim / m : sl.x, cz = m > lim ? sl.z * lim / m : sl.z;
+    // al girar, el licor se arrastra poco a poco y forma un remolino; al parar, se deshace
+    const want = Math.min(0.07, spin * spin * 1.6);
+    sl.vortex += (want - sl.vortex) * Math.min(1, dt * (want > sl.vortex ? 1.4 : 0.7));
+    const kick = Math.abs(spin - sl.lastSpin) / Math.max(dt, 1e-3); sl.lastSpin = spin;
+    sl.amp = Math.min(0.022, sl.amp * Math.exp(-dt * 1.6) + kick * 0.00012 + hop * dt * 0.05);
+    if (kick > 3) fizz = Math.min(1, fizz + 0.1);
+    surf.uSurfA.value.set(LEVEL, cx, cz, -sl.vortex);
+    surf.uSurfB.value.x = sl.amp;
+  }
+
+  function stepBubbles(dt) {
+    fizz = Math.max(0, fizz - dt * 0.35);
+    if (fizz > 0) spawn(Math.ceil(fizz * 60 * dt + (Math.random() < fizz ? 1 : 0)));
+    for (let i = 0; i < BUB; i++) {
+      const b = bubs[i];
+      if (b.life <= 0) { bubMesh.setMatrixAt(i, zero); continue; }
+      b.y += b.v * dt; b.a += dt * 0.4;
+      const top = LEVEL - 0.04 + surf.uSurfA.value.y * Math.sin(b.a) * b.r;
+      if (b.y > top) { b.life = 0; bubMesh.setMatrixAt(i, zero); continue; }
+      const fade = Math.min(1, (top - b.y) / 0.08);
+      bp.set(Math.sin(b.a) * b.r + Math.sin(b.y * 9 + b.w) * 0.015, b.y, Math.cos(b.a) * b.r);
+      bs.setScalar(b.s * fade); bm.compose(bp, bq, bs); bubMesh.setMatrixAt(i, bm);
+    }
+    bubMesh.instanceMatrix.needsUpdate = true;
+  }
 
   // fondo de vidrio grueso y verdoso; las caras refractan el picado del fondo en forma de corona
   const baseGeo = (() => {
@@ -398,7 +537,7 @@ export function buildCilantro(renderer, logo, photo, wrap) {
   const base = new T.Mesh(baseGeo, baseMat); base.renderOrder = 2; g.add(base);
 
   // cuello, anillo y cuello alto (vidrio ámbar vacío)
-  const neckMat = new T.MeshPhysicalMaterial({ color: '#86a594', emissive: '#1c2a22', roughness: 0.05, transparent: true, opacity: 0.42,
+  const neckMat = new T.MeshPhysicalMaterial({ color: '#6f9a86', emissive: '#14241c', roughness: 0.05, transparent: true, opacity: 0.42,
     envMapIntensity: 0.9, depthWrite: false });
   const neckGeo = smoothLathe([
     [0.336, 4.25], [0.328, 4.3], [0.326, 4.4], [0.33, 4.48], [0.37, 4.505], [0.43, 4.525], [0.472, 4.555], [0.487, 4.59],
@@ -435,5 +574,15 @@ export function buildCilantro(renderer, logo, photo, wrap) {
     [front, back].forEach(m => { m.position.y = (LBL.y0 + LBL.y1) / 2; m.renderOrder = 2; g.add(m); });
   }
 
-  return { group: g, update(t) { liqMat.uniforms.uTime.value = t; } };
+  let lastT = null;
+  return {
+    group: g,
+    // t: reloj; motion: rotación de la botella (rx, ry), velocidad de giro y salto, para mover el licor
+    update(t, motion) {
+      const dt = lastT === null ? 0 : t - lastT; lastT = t;
+      surf.uTime.value = t;
+      slosh(t, dt, motion); stepBubbles(dt);
+    },
+    stir(n = 1) { fizz = Math.min(1, fizz + 0.6 * n); sl.amp = Math.min(0.022, sl.amp + 0.012 * n); sl.vz += 0.5 * n; }
+  };
 }

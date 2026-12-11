@@ -6,7 +6,7 @@
      y cambia de etiqueta (AGR 3 → LCR 7 → LCR 31) y de líquido.
 */
 import * as THREE from 'three';
-import { clamp, smooth, easeOut, rng, tracked, texFrom, loadImage, makeRenderer, studio, productStudio, contactShadow, liquidMaterial, bubbles, causticGlow } from './util3d.js';
+import { clamp, smooth, easeOut, rng, tracked, texFrom, loadImage, makeRenderer, studio, productStudio, contactShadow, liquidMaterial, bubbles, causticGlow, ADD_LIGHT } from './util3d.js';
 import { buildCilantro } from './cilantro3d.js';
 import { buildDistillery } from './destileria3d.js';
 
@@ -132,7 +132,7 @@ function buildWhite(renderer, photos = {}) {
   const tint = new T.MeshPhysicalMaterial({ color: '#e6efec', roughness: 0.04, transparent: true, opacity: 0.07,
     envMapIntensity: 1.2, depthWrite: false });
   const shine = () => new T.MeshPhysicalMaterial({ color: '#000000', roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0.02,
-    envMapIntensity: 3, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
+    envMapIntensity: 3, transparent: true, ...ADD_LIGHT, depthWrite: false });
   const glass = new T.Mesh(shellGeo, tint); glass.renderOrder = 3; g.add(glass);
   const glassShine = new T.Mesh(shellGeo, shine()); glassShine.renderOrder = 5; g.add(glassShine);
   // base maciza con fondo hundido (picada): se ve como un bloque de vidrio con un filo de luz
@@ -318,7 +318,7 @@ async function init() {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); burst(); }
   });
   function burst() {
-    hop = 1; lastInteract = clock;
+    hop = 1; lastInteract = clock; cil.stir();
     if (hint) hint.classList.add('is-gone');
     seeds.forEach(s => {
       const d = s.p.clone().sub(new T.Vector3(0, 2.6, 0)).normalize();
@@ -422,7 +422,7 @@ async function init() {
       pivot.rotation.x = tiltX + smy * 0.04;
       pivot.position.y = -6 * (1 - e) + (reduce ? 0 : Math.sin(clock * 1.1) * 0.04) + Math.sin(hop * Math.PI) * 0.35;
       pivot.scale.setScalar(0.85 + 0.15 * e);
-      if (!reduce) cil.update(clock);
+      if (!reduce) cil.update(clock, { rx: pivot.rotation.x, ry: pivot.rotation.y, spin: dragging ? velY : velY * 0.6, hop });
 
       // semillas
       for (let i = 0; i < seeds.length; i++) {

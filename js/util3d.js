@@ -114,18 +114,37 @@ export function contactShadow(size, opacity) {
   return m;
 }
 
+/* Mezcla aditiva que solo suma luz y no toca la opacidad del lienzo: en los lienzos transparentes
+   (botellas sobre la web) la aditiva normal volvía opaco —negro— lo que hay detrás de un vidrio vacío. */
+export const ADD_LIGHT = { blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor,
+  blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor };
+
 /* ---------- líquido ----------
    Sombreado propio para un líquido dentro de vidrio, sin coste de refracción real:
    - el centro (camino largo a través del líquido, iluminado por detrás) brilla con el color "core";
    - los bordes se oscurecen hacia "edge" y tienen un filo de luz de contra ("rim");
    - franjas de cáusticas que se mueven despacio y un leve degradado vertical. */
-export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0.97, y0 = 0, y1 = 1, caustic = 0.22, lift = 0.35, facets = 0, facetVar = 0, topGlow = 0, hi = '#000000' } = {}) {
+/* Superficie libre del licor (en coordenadas de la botella): nivel, inclinación (x, z), remolino y ondas.
+   La comparten las paredes del líquido (que se recortan por encima) y la propia superficie. */
+export function surfaceUniforms(level) {
+  return { uSurfA: { value: new T.Vector4(level, 0, 0, 0) }, uSurfB: { value: new T.Vector2(0, 1) }, uTime: { value: 0 } };
+}
+export const SURF_GLSL = /* glsl */`
+  uniform vec4 uSurfA; uniform vec2 uSurfB;
+  float surfH(vec2 p, float t) {
+    float r2 = dot(p, p);
+    float w = sin(p.x * 6.3 + t * 3.1) * sin(p.y * 5.7 - t * 2.6) + 0.6 * sin(sqrt(r2) * 10.0 - t * 5.2);
+    return uSurfA.x + dot(uSurfA.yz, p) + uSurfA.w * (r2 - 0.42) + uSurfB.x * w;
+  }`;
+
+export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0.97, y0 = 0, y1 = 1, caustic = 0.22, lift = 0.35, facets = 0, facetVar = 0, topGlow = 0, hi = '#000000', surface = null, side = T.FrontSide } = {}) {
   return new T.ShaderMaterial({
-    transparent: true, depthWrite: false, toneMapped: false,
+    transparent: true, depthWrite: false, toneMapped: false, side,
     uniforms: {
+      ...(surface || { uSurfA: { value: new T.Vector4(1e4, 0, 0, 0) }, uSurfB: { value: new T.Vector2(0, 0) } }),
       uCore: { value: new T.Color(core) }, uEdge: { value: new T.Color(edge) }, uRim: { value: new T.Color(rim) },
       uAlphaCore: { value: alphaCore }, uAlphaEdge: { value: alphaEdge },
-      uY0: { value: y0 }, uY1: { value: y1 }, uTime: { value: 0 }, uCaustic: { value: caustic }, uLift: { value: lift }, uFacets: { value: facets }, uFacetVar: { value: facetVar }, uTopGlow: { value: topGlow }, uHi: { value: new T.Color(hi) },
+      uY0: { value: y0 }, uY1: { value: y1 }, uTime: surface ? surface.uTime : { value: 0 }, uCaustic: { value: caustic }, uLift: { value: lift }, uFacets: { value: facets }, uFacetVar: { value: facetVar }, uTopGlow: { value: topGlow }, uHi: { value: new T.Color(hi) },
       uLight: { value: new T.Vector3(-0.6, 0.5, 0.6).normalize() }
     },
     vertexShader: /* glsl */`
@@ -139,7 +158,10 @@ export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0
     fragmentShader: /* glsl */`
       uniform vec3 uCore, uEdge, uRim, uLight, uHi; uniform float uAlphaCore, uAlphaEdge, uY0, uY1, uTime, uCaustic, uLift, uFacets, uFacetVar, uTopGlow;
       varying vec3 vN; varying vec3 vW; varying float vY; varying vec3 vL;
+      ${SURF_GLSL}
       void main() {
+        float sd = uSurfB.y > 0.5 ? surfH(vL.xz, uTime) - vL.y : 1.0;
+        if (sd < 0.0) discard;                                         // por encima del nivel: cámara de aire
         vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vW);
         float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
         float core = smoothstep(0.05, 0.95, ndv);
@@ -179,7 +201,9 @@ export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0
         // filo de luz de contra en los bordes
         float rim = pow(1.0 - ndv, 3.0);
         col += uRim * rim;
-        float alpha = mix(uAlphaEdge, uAlphaCore, core) + rim * 0.25;
+        float men = (1.0 - smoothstep(0.0, 0.03, sd)) * uSurfB.y;      // menisco: línea de luz donde el licor toca el vidrio
+        col += mix(uHi, vec3(1.0, 0.86, 0.66), 0.5) * men * 0.9;
+        float alpha = mix(uAlphaEdge, uAlphaCore, core) + rim * 0.25 + men * 0.3;
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -191,7 +215,7 @@ export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0
 export function bubbles(count, { r = 0.5, y0 = 0.2, y1 = 1, size = 0.012, seed = 5 } = {}) {
   const geo = new T.SphereGeometry(1, 10, 8);
   const mat = new T.MeshPhysicalMaterial({ color: '#000000', roughness: 0.02, clearcoat: 1, envMapIntensity: 2.5,
-    transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 1 });
+    transparent: true, ...ADD_LIGHT, depthWrite: false, opacity: 1 });
   const mesh = new T.InstancedMesh(geo, mat, count); mesh.renderOrder = 2;
   const R = rng(seed), list = [], m = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), p = new T.Vector3();
   for (let i = 0; i < count; i++) {
@@ -218,7 +242,7 @@ export function causticGlow(size) {
   const k = c.getContext('2d'); const g = k.createRadialGradient(128, 128, 0, 128, 128, 128);
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   k.fillStyle = g; k.fillRect(0, 0, 256, 256);
-  const mat = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: '#000000' });
+  const mat = new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, ...ADD_LIGHT, color: '#000000' });
   const m = new T.Mesh(new T.PlaneGeometry(size, size * 0.6), mat);
   m.rotation.x = -Math.PI / 2; m.position.y = 0.004; m.renderOrder = 0;
   return m;
