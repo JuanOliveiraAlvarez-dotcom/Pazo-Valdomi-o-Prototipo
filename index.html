@@ -76,6 +76,17 @@
   </div>
 </div>
 <script>
+  // La página siempre se abre arriba, en la botella de Cilantro: sin restaurar el scroll anterior
+  // ni saltar a un #ancla del enlace (los enlaces del menú siguen funcionando con normalidad)
+  (function () {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    var top = function () { var h = document.documentElement, b = h.style.scrollBehavior; h.style.scrollBehavior = 'auto'; window.scrollTo(0, 0); h.style.scrollBehavior = b; };
+    top();
+    document.addEventListener('DOMContentLoaded', top);
+    window.addEventListener('load', top);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) top(); });
+  })();
   // Bloquea el scroll mientras dura la entrada (el resto lo gestiona main.js)
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('is-intro');
   else document.getElementById('intro').hidden = true;
