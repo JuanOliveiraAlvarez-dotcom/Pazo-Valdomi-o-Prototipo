@@ -59,7 +59,8 @@ const smoothLathe = (pts, n, seg) => new T.LatheGeometry(
 
 /* ---------- etiqueta ---------- */
 const chord = 2 * LBL.r * Math.sin(FA / 2);
-const FRONT = 11, BACK = 9;                 // caras que cubre cada parte de la etiqueta
+const FRONT = 11, BACK = 9;
+const WRAP_FRONT = 0.6;                     // posición (0..1) del frente en la etiqueta desplegada                 // caras que cubre cada parte de la etiqueta
 
 function paper(k, W, H, rnd) {
   k.fillStyle = '#ebe5d5'; k.fillRect(0, 0, W, H);
@@ -326,7 +327,7 @@ function capGeometryAndBump(renderer) {
     let r = 0.372, kd = 0;
     if (y < 4.83) r = 0.376 + 0.004 * Math.sin((y - y0) / 0.038 * Math.PI);                 // cordón del precinto
     else if (y < 4.845) r = 0.366;                                                           // línea de corte
-    else if (y < 5.11) { const t = (y - 4.845) / (5.11 - 4.845) * 4; r = 0.366 + 0.009 * Math.pow(Math.abs(Math.sin(t * Math.PI)), 0.6); }  // 4 anillos de rosca
+    else if (y < 5.11) { const t = (y - 4.845) / (5.11 - 4.845) * 11; r = 0.366 + 0.006 * Math.pow(Math.abs(Math.sin(t * Math.PI)), 0.5); }  // estrías finas
     else if (y < 5.122) r = 0.367;
     else { r = 0.374; kd = 1; }                                                             // banda moleteada
     pts.push(new T.Vector2(r, y)); kind.push(kd);
@@ -348,7 +349,7 @@ function capGeometryAndBump(renderer) {
 }
 
 /* ---------- montaje ---------- */
-export function buildCilantro(renderer, logo, photo) {
+export function buildCilantro(renderer, logo, photo, wrap) {
   const g = new T.Group();
   // vidrio ámbar: cuerpo, arista redondeada y hombro cónico
   const shellRings = [
@@ -359,23 +360,46 @@ export function buildCilantro(renderer, logo, photo) {
   // El vidrio son dos capas: un cuerpo ámbar oscuro semitransparente y una capa aditiva que solo suma
   // los reflejos (así los brillos quedan limpios y el vidrio no se vuelve lechoso)
   const shellGeo = facetedShell(shellRings, { bottomY: 0.03 });
-  const tint = new T.MeshPhysicalMaterial({ color: '#0e0500', roughness: 0.08, transparent: true, opacity: 0.38,
-    envMapIntensity: 0.2, depthWrite: false });
+  // vidrio verdoso casi incoloro: el ámbar lo pone el licor
+  const tint = new T.MeshPhysicalMaterial({ color: '#0d1610', roughness: 0.08, transparent: true, opacity: 0.3,
+    envMapIntensity: 0.25, depthWrite: false });
   const shine = () => new T.MeshPhysicalMaterial({ color: '#000000', roughness: 0.025, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02,
-    envMapIntensity: 1.0, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
+    envMapIntensity: 0.8, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
   const glass = new T.Mesh(shellGeo, tint); glass.renderOrder = 3; g.add(glass);
   const glassShine = new T.Mesh(shellGeo, shine()); glassShine.renderOrder = 5; g.add(glassShine);
 
   // líquido tostado: centro ámbar encendido por la luz de contra, bordes casi negros, más luz arriba
-  const liqRings = [[0.09, 0.9, 1], [0.13, 0.958, 1], [2.0, 0.958, 1], [3.84, 0.958, 1], [3.9, 0.94, 0.9], [3.925, 0.925, 0.8]];
-  const liqMat = liquidMaterial({ core: '#4e1606', edge: '#050100', rim: '#5e220b', alphaCore: 0.965, alphaEdge: 0.995,
-    y0: 0.09, y1: 3.925, caustic: 0.3, lift: 0.5, facets: N, facetVar: 1, topGlow: 2.2 });
-  const liquid = new T.Mesh(facetedShell(liqRings, { concave: 0.012, bottomY: 0.09, topY: 3.925 }), liqMat);
+  // licor tostado y transparente (como en las fotos del producto): caras rojizas, alguna encendida en naranja
+  const LB = 0.24;
+  const LT = 4.12;                            // el licor llega hasta arriba del hombro, casi al cuello
+  const liqRings = [[LB, 0.93, 1], [LB + 0.04, 0.958, 1], [2.0, 0.958, 1], [3.84, 0.958, 1], [3.88, 0.95, 0.95], [3.915, 0.935, 0.8],
+    [3.945, 0.908, 0.55], [3.975, 0.866, 0.3], [4.01, 0.8, 0.12], [4.07, 0.684, 0], [LT, 0.565, 0]];
+  const liqMat = liquidMaterial({ core: '#9a3a14', edge: '#1a0702', rim: '#9a4a1c', alphaCore: 0.93, alphaEdge: 0.99,
+    y0: LB, y1: LT, caustic: 0.3, lift: 0.3, facets: N, facetVar: 1, topGlow: 1.2, hi: '#f29a50' });
+  const liquid = new T.Mesh(facetedShell(liqRings, { concave: 0.012, bottomY: LB, topY: LT }), liqMat);
   liquid.renderOrder = 1; g.add(liquid);
 
+  // fondo de vidrio grueso y verdoso; las caras refractan el picado del fondo en forma de corona
+  const baseGeo = (() => {
+    const M = N * 8, pos = [], idx = [], start = Math.PI + FA / 2;
+    const rows = [[0.035, 0.965], [LB - 0.02, 0.965]];
+    for (let j = 0; j <= M; j++) {
+      const phi = start + j / M * Math.PI * 2, r = facet(phi, 0.012) * 0.965;
+      const loc = (phi - Math.round(phi / FA) * FA) / (FA / 2);
+      const crown = LB - 0.02 - 0.07 * (1 - Math.abs(loc));             // picos en las aristas, valles en el centro de cada cara
+      pos.push(Math.sin(phi) * r, 0.035, Math.cos(phi) * r, Math.sin(phi) * r, crown, Math.cos(phi) * r);
+    }
+    for (let j = 0; j < M; j++) { const a = j * 2, b = a + 2; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); gg.setIndex(idx); gg.computeVertexNormals();
+    return gg;
+  })();
+  const baseMat = new T.MeshPhysicalMaterial({ color: '#4b5a3a', roughness: 0.15, transparent: true, opacity: 0.55,
+    envMapIntensity: 0.9, depthWrite: false, side: T.DoubleSide });
+  const base = new T.Mesh(baseGeo, baseMat); base.renderOrder = 2; g.add(base);
+
   // cuello, anillo y cuello alto (vidrio ámbar vacío)
-  const neckMat = new T.MeshPhysicalMaterial({ color: '#3a1606', roughness: 0.05, transparent: true, opacity: 0.8,
-    envMapIntensity: 0.5, depthWrite: false });
+  const neckMat = new T.MeshPhysicalMaterial({ color: '#86a594', emissive: '#1c2a22', roughness: 0.05, transparent: true, opacity: 0.42,
+    envMapIntensity: 0.9, depthWrite: false });
   const neckGeo = smoothLathe([
     [0.336, 4.25], [0.328, 4.3], [0.326, 4.4], [0.33, 4.48], [0.37, 4.505], [0.43, 4.525], [0.472, 4.555], [0.487, 4.59],
     [0.482, 4.63], [0.458, 4.658], [0.405, 4.673], [0.345, 4.68], [0.322, 4.7], [0.318, 4.75], [0.318, 4.8]
@@ -386,7 +410,7 @@ export function buildCilantro(renderer, logo, photo) {
   // tapón
   const { geo: capGeo, bump } = capGeometryAndBump(renderer);
   g.add(new T.Mesh(capGeo, new T.MeshPhysicalMaterial({
-    color: '#c9a066', metalness: 1, roughness: 0.42, bumpMap: bump, bumpScale: 1.2, clearcoat: 0.2, clearcoatRoughness: 0.35, envMapIntensity: 1.1
+    color: '#c27446', metalness: 1, roughness: 0.36, bumpMap: bump, bumpScale: 1.1, clearcoat: 0.25, clearcoatRoughness: 0.3, envMapIntensity: 1.15
   })));
 
   // etiqueta: parte frontal (11 caras) y trasera (9 caras), siguiendo las caras del vidrio
@@ -397,9 +421,19 @@ export function buildCilantro(renderer, logo, photo) {
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(14, 5); t.colorSpace = T.NoColorSpace; return t;
   })();
   const lblMat = map => new T.MeshStandardMaterial({ map, roughness: 0.86, metalness: 0, bumpMap: paperBump, bumpScale: 0.4, envMapIntensity: 0.7, alphaTest: 0.5 });
-  const front = new T.Mesh(new T.CylinderGeometry(LBL.r, LBL.r, lblH, FRONT, 1, true, -FRONT / 2 * FA, FRONT * FA), lblMat(cilantroLabel(renderer, logo, photo)));
-  const back = new T.Mesh(new T.CylinderGeometry(LBL.r, LBL.r, lblH, BACK, 1, true, FRONT / 2 * FA, BACK * FA), lblMat(backLabel(renderer)));
-  [front, back].forEach(m => { m.position.y = (LBL.y0 + LBL.y1) / 2; m.renderOrder = 2; g.add(m); });
+  if (wrap) {
+    // etiqueta actual («Elaboración artesanal»), desplegada: rodea toda la botella y el centro de la palabra CILANTRO
+    // (u = 0,6 en la imagen) queda al frente; las aristas del cilindro coinciden con las del vidrio
+    const tex = texFrom(wrap, renderer); tex.wrapS = T.RepeatWrapping;
+    const half = N / 2 + 0.5;
+    tex.offset.x = WRAP_FRONT - half / N;
+    const m = new T.Mesh(new T.CylinderGeometry(LBL.r, LBL.r, lblH, N, 1, true, -half * FA, N * FA), lblMat(tex));
+    m.position.y = (LBL.y0 + LBL.y1) / 2; m.renderOrder = 2; g.add(m);
+  } else {
+    const front = new T.Mesh(new T.CylinderGeometry(LBL.r, LBL.r, lblH, FRONT, 1, true, -FRONT / 2 * FA, FRONT * FA), lblMat(cilantroLabel(renderer, logo, photo)));
+    const back = new T.Mesh(new T.CylinderGeometry(LBL.r, LBL.r, lblH, BACK, 1, true, FRONT / 2 * FA, BACK * FA), lblMat(backLabel(renderer)));
+    [front, back].forEach(m => { m.position.y = (LBL.y0 + LBL.y1) / 2; m.renderOrder = 2; g.add(m); });
+  }
 
   return { group: g, update(t) { liqMat.uniforms.uTime.value = t; } };
 }

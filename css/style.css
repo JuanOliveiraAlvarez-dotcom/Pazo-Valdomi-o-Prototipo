@@ -758,3 +758,43 @@ body::after { content: ''; position: fixed; inset: -50%; z-index: 90; pointer-ev
 .no-webgl .still-window__sticky { position: relative; height: auto; padding-top: 120px; padding-bottom: 120px; }
 @media (max-width: 760px) { .still-window { height: 190vh; } .still-window__text { font-size: 16px; } .still-window__hint { letter-spacing: .18em; font-size: 10px; } }
 @media (prefers-reduced-motion: reduce) { .still-window__hint::before { animation: none; } }
+
+/* ============ Historia del Cilantro: recuerdos sobre la mesa ============ */
+.legacy { background: var(--paper); padding: clamp(80px, 11vw, 150px) var(--pad); display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: clamp(32px, 5vw, 80px); align-items: center; overflow: hidden; }
+.legacy__intro { max-width: 520px; justify-self: end; }
+.legacy__intro .eyebrow { color: #a0412c; }
+.legacy__intro p:not(.eyebrow) { color: var(--muted); line-height: 1.75; }
+.legacy__intro .btn { margin-top: 18px; }
+.legacy__board { position: relative; height: clamp(520px, 52vw, 720px); }
+.print { position: absolute; margin: 0; background: #fbf8f1; padding: 10px 10px 12px; box-shadow: 0 18px 40px -18px rgba(40, 25, 10, .45), 0 2px 6px rgba(40, 25, 10, .12);
+  transition: transform .9s var(--ease), opacity .9s var(--ease), rotate .5s var(--ease), scale .5s var(--ease), box-shadow .4s; }
+.print img { display: block; width: 100%; height: auto; filter: sepia(.25) contrast(1.02); }
+.print figcaption { font-family: var(--serif); font-style: italic; font-size: 15px; color: #5b5146; padding-top: 8px; }
+.print--main { width: 46%; left: 3%; top: 8%; rotate: -4deg; z-index: 3; }
+.print--a { width: 40%; left: 30%; top: 50%; rotate: 3deg; z-index: 2; }
+.print--b { width: 38%; left: 0; top: 62%; rotate: -2deg; z-index: 1; }
+.print--c { width: 36%; left: 40%; top: 0; rotate: 5deg; z-index: 1; }
+.print:hover { rotate: 0deg; scale: 1.04; z-index: 5; box-shadow: 0 30px 60px -20px rgba(40, 25, 10, .55); }
+.legacy__bottle { position: absolute; right: 0; bottom: 2%; width: 34%; height: auto; z-index: 4;
+  filter: drop-shadow(18px 34px 28px rgba(60, 30, 10, .35)); rotate: 2deg; }
+.legacy .h2 { font-size: clamp(40px, 4.4vw, 66px); }
+.legacy .reveal.print { opacity: 0; }
+.legacy .reveal.print.is-in { opacity: 1; }
+@media (max-width: 900px) {
+  .legacy { grid-template-columns: 1fr; }
+  .legacy__intro { justify-self: start; }
+  .legacy__board { height: 118vw; max-height: 720px; }
+  .print--main { width: 64%; }
+  .print--a { width: 56%; left: 4%; top: 52%; }
+  .print--b { width: 52%; left: 2%; top: 78%; }
+  .print--c { width: 50%; left: 46%; top: 2%; }
+  .legacy__bottle { width: 40%; right: -2%; bottom: 4%; }
+}
+
+/* ============ La casa: fachada en Goián ============ */
+.house { position: relative; margin: 0; background: var(--ink); }
+.house img { display: block; width: 100%; height: clamp(200px, 26vw, 380px); object-fit: cover; object-position: 50% 45%; }
+.house__caption { position: absolute; left: var(--pad); bottom: 18px; margin: 0; padding: 10px 16px; background: rgba(13, 18, 15, .72);
+  backdrop-filter: blur(6px); color: var(--cream); font-size: 14px; letter-spacing: .06em; }
+.house__caption span { display: block; font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--mino); margin-bottom: 2px; }

@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/rokkitt@5.3.1/latin-800.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/homemade-apple@5.3.1/latin-400.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cutive-mono@5.3.1/latin-400.css">
-  <link rel="preload" as="image" href="img/fotos/destileria.webp">
+  <link rel="preload" as="image" href="img/etiqueta-cilantro-2.webp">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
   { "imports": {
@@ -105,6 +105,7 @@
     <a href="#marcas">Marcas</a>
     <a href="#coleccion">Colección</a>
     <a href="#destileria">Destilería</a>
+    <a href="#historia">Historia</a>
     <a href="#premios">Premios</a>
     <a href="#distribuidores">Distribuidores</a>
     <a href="#contacto" class="nav__cta">Contacto</a>
@@ -116,14 +117,14 @@
 
 <!-- Fondo fijo de toda la web: la nave de alambiques en 3D (la cámara la recorre con el scroll) -->
 <div class="backdrop" aria-hidden="true">
-  <img class="backdrop__img" src="img/fotos/destileria.webp" alt="" loading="lazy">
+  <img class="backdrop__img" src="img/fotos/alambiques-goian.webp" alt="" loading="lazy">
   <canvas class="backdrop__canvas" id="distillery"></canvas>
 </div>
 <main id="main">
 
 <!-- ============ HERO ============ -->
 <section class="hero" id="inicio" data-window>
-  <img class="hero__bg" src="img/fotos/destileria.webp" alt="" fetchpriority="high">
+  <img class="hero__bg" src="img/fotos/alambiques-goian.webp" alt="" fetchpriority="high">
   <div class="hero__beam" aria-hidden="true"></div>
   <div class="hero__stage">
     <canvas class="hero__canvas" id="bottle-hero" tabindex="0" role="img" aria-label="Botella de Licor Cilantro en 3D. Arrástrala o usa las flechas para girarla; pulsa Intro para soltar las semillas."></canvas>
@@ -287,7 +288,7 @@
         <span class="brand__idx">03</span>
         <span class="brand__name">Cilantro</span>
         <span class="brand__claim">Antes de que existieran las modas, ya existía esta receta. Goián, 1877.</span>
-        <img class="brand__img" src="img/fotos/bg-cilantro.webp" alt="" loading="lazy">
+        <img class="brand__img" src="img/fotos/cilantro-trio.webp" alt="" loading="lazy">
       </a>
     </li>
     <li class="brand reveal" style="--accent:#7fb3c9">
@@ -351,7 +352,7 @@
 <section class="distillery" id="destileria" data-window>
   <div class="distillery__intro">
     <div class="distillery__photo reveal">
-      <img src="img/fotos/destileria.webp" alt="Alambiques de cobre en la destilería de Goián" loading="lazy" width="852" height="1202">
+      <img src="img/fotos/alambique-goian-v.webp" alt="Alambique de cobre con capitel de cebolla y su refrigerante, sobre poyos de piedra, en la destilería de Goián" loading="lazy" width="852" height="1167">
     </div>
     <div class="distillery__text">
       <p class="eyebrow">El cómo</p>
@@ -399,6 +400,25 @@
     <p class="eyebrow">Origen</p>
     <h2 class="h2 reveal">El jardín de la<br><em>costa gallega</em>.</h2>
     <p class="reveal">Cerca de la frontera fluvial que el Miño traza entre España y Portugal se extiende la comarca del Baixo Miño. En Goián nacieron la receta del Cilantro, en 1877, de la mano de D. Manuel Ozores, y el manantial que da nombre a Fonte do Frade, cuya agua brota desde siempre con la misma pureza que nuestros destilados.</p>
+  </div>
+</section>
+
+
+<!-- ============ HISTORIA DEL CILANTRO ============ -->
+<section class="legacy" id="historia" aria-labelledby="legacy-title">
+  <div class="legacy__intro">
+    <p class="eyebrow">Desde 1877</p>
+    <h2 class="h2 reveal" id="legacy-title">Una receta que pasa<br><em>de mano en mano</em>.</h2>
+    <p class="reveal">El Cilantro es un licor de hierbas aromáticas y medicinales elaborado según una antigua receta transmitida de boca en boca, de generación en generación. La introdujo en 1877 el goianés D. Manuel Ozores y hoy se reconoce como originaria de Goián, en el Baixo Miño, convertida en un digestivo muy apreciado en la gastronomía gallega.</p>
+    <p class="reveal">Por eso su etiqueta lleva una fotografía de familia: lo que guarda la botella es, ante todo, memoria.</p>
+    <a class="btn btn--ghost-dark reveal" href="#inicio">Ver la botella en 3D</a>
+  </div>
+  <div class="legacy__board" aria-label="Recuerdos">
+    <figure class="print print--main reveal"><img src="img/fotos/familia-etiqueta.webp" alt="Fotografía antigua de una familia, la que ilustra la etiqueta del Cilantro" loading="lazy" width="500" height="316"><figcaption>La fotografía de la etiqueta</figcaption></figure>
+    <figure class="print print--a reveal"><img src="img/fotos/album.webp" alt="Manos pasando las hojas de un álbum de fotografías antiguas" loading="lazy" width="800" height="450"></figure>
+    <figure class="print print--b reveal"><img src="img/fotos/cartas.webp" alt="Cartas y postales antiguas escritas a mano" loading="lazy" width="800" height="450"></figure>
+    <figure class="print print--c reveal"><img src="img/fotos/caja-fotos.webp" alt="Caja de madera con retratos antiguos" loading="lazy" width="800" height="450"></figure>
+    <img class="legacy__bottle reveal" src="img/fotos/cilantro-recorte.webp" alt="Botella de licor Cilantro, etiqueta Elaboración artesanal" loading="lazy" width="887" height="1353">
   </div>
 </section>
 
@@ -468,6 +488,12 @@
     </ul>
     <a href="#contacto" class="btn btn--light reveal" data-subject="distribuidor">Quiero distribuir</a>
   </div>
+</section>
+
+<!-- ============ LA CASA ============ -->
+<section class="house" aria-label="Nuestra casa en Goián">
+  <img src="img/fotos/fachada.webp" alt="Fachada de la destilería de Pazo de Valdomiño en Goián, con la tienda del Cilantro y el logotipo en el cubo magenta" loading="lazy" width="1323" height="262">
+  <p class="house__caption"><span>Ven a vernos</span> Rúa Centinela, 1 · Goián, Tomiño</p>
 </section>
 
 <!-- ============ CONTACTO ============ -->

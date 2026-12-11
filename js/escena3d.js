@@ -221,15 +221,16 @@ async function init() {
   const dist = buildDistillery(bg.renderer, { quality: innerWidth < 860 ? 0.6 : 1 });
   bg.scene = dist.scene;
   bg.camera = new T.PerspectiveCamera(30, 1, 0.1, 200);
+  // tomas de la sala de alambiques (coordenadas de destileria3d.js)
   const SHOT = {
-    hero:   { p: [0, 3.6, 19],      t: [-1, 5, -20] },
-    b1:     { p: [-2, 5.5, 6],      t: [-9.5, 5, -16] },
-    b2:     { p: [2.5, 4.2, -3],    t: [4.5, 4.6, -23] },
-    fire:   { p: [-5.2, 1.9, -8.2], t: [-8.6, 2.1, -14.5] },
-    neck:   { p: [-2.2, 9.6, -6.5], t: [-6.5, 8, -16] },
-    cols1:  { p: [6, 6.2, -9],      t: [18, 5.5, -28] },
-    cols2:  { p: [10.5, 3, -13],    t: [20, 7.5, -30] },
-    cask:   { p: [-19, 4.2, -9],    t: [-33, 2.4, -24] }
+    hero:   { p: [0, 4.6, 9],       t: [-1, 5.2, -20] },   // vista general: refrigerantes, alambiques y ventanal
+    b1:     { p: [-2, 5, -5],       t: [-7, 4.5, -17] },   // alambique pequeño y su refrigerante
+    b2:     { p: [2.5, 4.5, -6],    t: [6.5, 4.6, -17] },  // alambique grande
+    fire:   { p: [10, 3.2, -6.5],   t: [7, 1.4, -14] },    // boca del fogón
+    neck:   { p: [-1, 9, -7],       t: [-4, 7.5, -17] },   // cuellos de cisne
+    cols1:  { p: [12, 7, 2],        t: [-4, 5, -19] },     // la sala en diagonal, desde la ventana lateral
+    cols2:  { p: [4, 4.5, 0],       t: [15.5, 4, -6] },    // tercer alambique junto al muro
+    cask:   { p: [-8, 3.5, 0],      t: [-17, 2.5, -10] }   // rincón de la puerta con garrafones
   };
   const anchors = [];
   const el = id => document.getElementById(id);
@@ -262,8 +263,9 @@ async function init() {
 
   /* ---------- portada: Cilantro ---------- */
   hero.scene.environment = productStudio(hero.renderer, '#ffb878');
-  const [logo, photo] = await Promise.all([loadImage('img/logo-c.svg'), loadImage('img/etiqueta-cilantro.webp')]);
-  const cil = buildCilantro(hero.renderer, logo, photo);
+  const [logo, wrap] = await Promise.all([loadImage('img/logo-c.svg'), loadImage('img/etiqueta-cilantro-2.webp')]);
+  const photo = wrap ? null : await loadImage('img/etiqueta-cilantro.webp');
+  const cil = buildCilantro(hero.renderer, logo, photo, wrap);
   const pivot = new T.Group(); pivot.add(cil.group); rig.add(pivot);
   rig.add(contactShadow(3.6, 0.8));
   hero.scene.add(rig);

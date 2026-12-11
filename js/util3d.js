@@ -119,13 +119,13 @@ export function contactShadow(size, opacity) {
    - el centro (camino largo a través del líquido, iluminado por detrás) brilla con el color "core";
    - los bordes se oscurecen hacia "edge" y tienen un filo de luz de contra ("rim");
    - franjas de cáusticas que se mueven despacio y un leve degradado vertical. */
-export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0.97, y0 = 0, y1 = 1, caustic = 0.22, lift = 0.35, facets = 0, facetVar = 0, topGlow = 0 } = {}) {
+export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0.97, y0 = 0, y1 = 1, caustic = 0.22, lift = 0.35, facets = 0, facetVar = 0, topGlow = 0, hi = '#000000' } = {}) {
   return new T.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false,
     uniforms: {
       uCore: { value: new T.Color(core) }, uEdge: { value: new T.Color(edge) }, uRim: { value: new T.Color(rim) },
       uAlphaCore: { value: alphaCore }, uAlphaEdge: { value: alphaEdge },
-      uY0: { value: y0 }, uY1: { value: y1 }, uTime: { value: 0 }, uCaustic: { value: caustic }, uLift: { value: lift }, uFacets: { value: facets }, uFacetVar: { value: facetVar }, uTopGlow: { value: topGlow },
+      uY0: { value: y0 }, uY1: { value: y1 }, uTime: { value: 0 }, uCaustic: { value: caustic }, uLift: { value: lift }, uFacets: { value: facets }, uFacetVar: { value: facetVar }, uTopGlow: { value: topGlow }, uHi: { value: new T.Color(hi) },
       uLight: { value: new T.Vector3(-0.6, 0.5, 0.6).normalize() }
     },
     vertexShader: /* glsl */`
@@ -137,7 +137,7 @@ export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uCore, uEdge, uRim, uLight; uniform float uAlphaCore, uAlphaEdge, uY0, uY1, uTime, uCaustic, uLift, uFacets, uFacetVar, uTopGlow;
+      uniform vec3 uCore, uEdge, uRim, uLight, uHi; uniform float uAlphaCore, uAlphaEdge, uY0, uY1, uTime, uCaustic, uLift, uFacets, uFacetVar, uTopGlow;
       varying vec3 vN; varying vec3 vW; varying float vY; varying vec3 vL;
       void main() {
         vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vW);
@@ -165,6 +165,8 @@ export function liquidMaterial({ core, edge, rim, alphaCore = 0.9, alphaEdge = 0
           float drip = smoothstep(-0.12, 0.12, h - mix(0.15, 0.75, h3) + 0.07 * sin(loc * 5.0 + h1 * 9.0));
           shade *= mix(mix(0.35, 2.0, h2), 1.0, drip);
           col *= mix(1.0, shade, uFacetVar);
+          // algunas caras se encienden: la luz las atraviesa de lleno (naranja claro)
+          col += uHi * smoothstep(0.6, 1.0, h1) * (0.35 + 0.65 * drip) * (0.6 + 0.4 * h) * uFacetVar;
           col *= 1.0 - smoothstep(0.8, 1.0, abs(loc)) * 0.5 * uFacetVar;
         }
         // cáusticas: franjas finas que ondulan con el tiempo, en coordenadas del objeto
